@@ -76,7 +76,7 @@ float AtlasConfig::GetVisualScaleForCreatureType(uint32 type) const
 void AtlasConfig::LoadConfig(bool reload)
 {
     if (reload)
-        LOG_INFO("module", "Atlas: Reloading configuration...");
+        LOG_INFO("module.atlas", "Atlas: Reloading configuration...");
 
     // Off unless explicitly enabled: a server that compiles the module in must
     // not start running it just because no config file was copied yet.
@@ -122,7 +122,7 @@ void AtlasConfig::LoadConfig(bool reload)
             }
             catch (...)
             {
-                LOG_ERROR("module", "Atlas: Bad {} \"{}\"; using the defaults.", key, val);
+                LOG_ERROR("module.atlas", "Atlas: Bad {} \"{}\"; using the defaults.", key, val);
                 mult = DefaultRoleMultipliers(role);
             }
         }
@@ -169,7 +169,7 @@ void AtlasConfig::LoadConfig(bool reload)
             }
             catch (...)
             {
-                LOG_ERROR("module", "Atlas: Bad Atlas.Corruption.Shares level {}; using the default.", level);
+                LOG_ERROR("module.atlas", "Atlas: Bad Atlas.Corruption.Shares level {}; using the default.", level);
             }
         }
     }
@@ -190,7 +190,7 @@ void AtlasConfig::LoadConfig(bool reload)
         }
         catch (...)
         {
-            LOG_ERROR("module", "Atlas: Bad Atlas.Boss.ForceWeights; using 1,3,10.");
+            LOG_ERROR("module.atlas", "Atlas: Bad Atlas.Boss.ForceWeights; using 1,3,10.");
         }
     }
     _atmosphereEnabled     = sConfigMgr->GetOption<bool>  ("Atlas.Atmosphere.Enable",      true);
@@ -231,7 +231,7 @@ void AtlasConfig::LoadConfig(bool reload)
         }
         catch (...)
         {
-            LOG_ERROR("module", "Atlas: Bad Atlas.Map.DropTierShift; using 45,45,9,1.");
+            LOG_ERROR("module.atlas", "Atlas: Bad Atlas.Map.DropTierShift; using 45,45,9,1.");
             _sigilRules.TierShift = { 45, 45, 9, 1 };
         }
     }
@@ -249,7 +249,7 @@ void AtlasConfig::LoadConfig(bool reload)
         }
         catch (...)
         {
-            LOG_ERROR("module", "Atlas: Bad map id '{}' in Atlas.Map.ExcludeSources.", id);
+            LOG_ERROR("module.atlas", "Atlas: Bad map id '{}' in Atlas.Map.ExcludeSources.", id);
         }
     }
     _mapRarityWeights = { 60, 30, 10 };
@@ -264,7 +264,7 @@ void AtlasConfig::LoadConfig(bool reload)
         }
         catch (...)
         {
-            LOG_ERROR("module", "Atlas: Bad Atlas.Map.RarityWeights; using 60,30,10.");
+            LOG_ERROR("module.atlas", "Atlas: Bad Atlas.Map.RarityWeights; using 60,30,10.");
         }
     }
     _eliteChance     = sConfigMgr->GetOption<uint32>("Atlas.Dungeon.EliteChance",    20);
@@ -332,7 +332,7 @@ void AtlasConfig::LoadConfig(bool reload)
     LoadDungeons();
     LoadRoguelikeBuffPool();
 
-    LOG_INFO("module", "Atlas: Config loaded — {} difficulties, {} themes, {} dungeons, {} roguelike buffs.",
+    LOG_INFO("module.atlas", "Atlas: Config loaded — {} difficulties, {} themes, {} dungeons, {} roguelike buffs.",
         _difficulties.size(), _themes.size(), _dungeons.size(), _roguelikeBuffPool.size());
 }
 
@@ -373,7 +373,7 @@ void AtlasConfig::LoadDifficulties()
             t.RewardMultiplier = reward;
             t.MobCountMultiplier = mobCount;
         } catch (...) {
-            LOG_ERROR("module", "Atlas: Bad difficulty entry #{}", i);
+            LOG_ERROR("module.atlas", "Atlas: Bad difficulty entry #{}", i);
             continue;
         }
         _difficulties.push_back(t);
@@ -384,7 +384,7 @@ void AtlasConfig::LoadDifficulties()
         DifficultyTier def;
         def.Id = 1; def.Name = "Normal";
         _difficulties.push_back(def);
-        LOG_WARN("module", "Atlas: No difficulties configured, using default.");
+        LOG_WARN("module.atlas", "Atlas: No difficulties configured, using default.");
     }
 }
 
@@ -423,7 +423,7 @@ void AtlasConfig::LoadThemes()
         Theme def;
         def.Id = 1; def.Name = "Random"; def.CreatureTypes.push_back(uint32(-1));
         _themes.push_back(def);
-        LOG_WARN("module", "Atlas: No themes configured, using Random.");
+        LOG_WARN("module.atlas", "Atlas: No themes configured, using Random.");
     }
 
     _configThemes = _themes;
@@ -627,7 +627,7 @@ void AtlasConfig::LoadRoguelikeBuffPool()
             b.Name    = parts[1];
             b.Weight  = static_cast<uint32>(std::stoul(parts[2]));
         } catch (...) {
-            LOG_ERROR("module", "Atlas: Bad roguelike buff entry #{}", i);
+            LOG_ERROR("module.atlas", "Atlas: Bad roguelike buff entry #{}", i);
             continue;
         }
         _roguelikeBuffPool.push_back(b);
@@ -636,7 +636,7 @@ void AtlasConfig::LoadRoguelikeBuffPool()
     // Default pool if none configured
     if (_roguelikeBuffPool.empty())
     {
-        LOG_INFO("module", "Atlas: No roguelike buffs configured — using defaults.");
+        LOG_INFO("module.atlas", "Atlas: No roguelike buffs configured — using defaults.");
 
         // World buffs (Classic — stack with everything, universally applicable)
         _roguelikeBuffPool.push_back({1, 15366, "Songflower Serenade",   100});  // +15 stats, +5% crit

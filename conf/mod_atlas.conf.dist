@@ -21,6 +21,8 @@ Atlas.Enable = 0
 
 #    Atlas.Debug
 #        Default: 0
+#        Logging note: Atlas messages use the "module.atlas" filter. Quiet them
+#        in worldserver.conf with e.g. Logger.module.atlas=3,Console Server.
 Atlas.Debug = 0
 
 #    Atlas.NpcEntry

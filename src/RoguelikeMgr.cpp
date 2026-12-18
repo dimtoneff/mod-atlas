@@ -52,7 +52,7 @@ void RoguelikeMgr::Initialize()
 {
     LoadAllRoguelikePlayerStats();
     LoadRoguelikeLeaderboard();
-    LOG_INFO("module", "RoguelikeMgr: Initialized — {} buff pool entries (affixes come from atlas_affix).",
+    LOG_INFO("module.atlas", "RoguelikeMgr: Initialized — {} buff pool entries (affixes come from atlas_affix).",
         sAtlasConfig->GetRoguelikeBuffPool().size());
 }
 
@@ -212,7 +212,7 @@ bool RoguelikeMgr::StartRun(Player* leader, uint32 difficultyId, uint32 themeId,
         "How deep can you go?",
         CHAT_PREFIX_ENDLESS, leader->GetName(), theme ? theme->Name : "ever-shifting"));
 
-    LOG_INFO("module", "RoguelikeMgr: Run {} started — leader {}, party {}, theme {}, map {}, seed {:016X}",
+    LOG_INFO("module.atlas", "RoguelikeMgr: Run {} started — leader {}, party {}, theme {}, map {}, seed {:016X}",
         run.RunId, leader->GetName(), run.Players.size(),
         theme ? theme->Name.c_str() : "Random", mapId, run.Seed);
 
@@ -231,7 +231,7 @@ void RoguelikeMgr::OnDungeonCompleted(uint32 runId, uint32 sessionId)
 
     if (run->CurrentSessionId != sessionId)
     {
-        LOG_WARN("module", "RoguelikeMgr: OnDungeonCompleted — session {} != current {}",
+        LOG_WARN("module.atlas", "RoguelikeMgr: OnDungeonCompleted — session {} != current {}",
             sessionId, run->CurrentSessionId);
         return;
     }
@@ -400,7 +400,7 @@ void RoguelikeMgr::OnPartyWipe(uint32 runId)
         _activeRuns.erase(runId);
     }
 
-    LOG_INFO("module", "RoguelikeMgr: Run {} ended (wipe) — tier {}, {} floors cleared.",
+    LOG_INFO("module.atlas", "RoguelikeMgr: Run {} ended (wipe) — tier {}, {} floors cleared.",
         runId, savedTier, savedCleared);
 }
 
@@ -497,7 +497,7 @@ void RoguelikeMgr::EndRun(uint32 runId, bool announceResults)
         _activeRuns.erase(runId);
     }
 
-    LOG_INFO("module", "RoguelikeMgr: Run {} ended (graceful) — tier {}, {} floors.",
+    LOG_INFO("module.atlas", "RoguelikeMgr: Run {} ended (graceful) — tier {}, {} floors.",
         runId, savedTier, savedCleared);
 }
 
@@ -807,7 +807,7 @@ bool RoguelikeMgr::OpenFloor(RoguelikeRun& run, Player* leader, uint32 mapId)
     std::vector<Player*> members = OnlineRunPlayers(run);
     if (std::find(members.begin(), members.end(), leader) == members.end())
     {
-        LOG_ERROR("module", "RoguelikeMgr: leader {} is not online for run {} floor {}",
+        LOG_ERROR("module.atlas", "RoguelikeMgr: leader {} is not online for run {} floor {}",
             run.LeaderGuid.GetCounter(), run.RunId, mapId);
         return false;
     }
@@ -815,7 +815,7 @@ bool RoguelikeMgr::OpenFloor(RoguelikeRun& run, Player* leader, uint32 mapId)
         leader, run.BaseDifficultyId, themeId, mapId, run.ScaleToParty, run.Rng.Next(), &members);
     if (!session)
     {
-        LOG_ERROR("module", "RoguelikeMgr: Failed to create session for run {} tier {} (map {})",
+        LOG_ERROR("module.atlas", "RoguelikeMgr: Failed to create session for run {} tier {} (map {})",
             run.RunId, run.CurrentTier, mapId);
         return false;
     }
@@ -840,7 +840,7 @@ bool RoguelikeMgr::OpenFloor(RoguelikeRun& run, Player* leader, uint32 mapId)
     if (!failedStep)
         return true;
 
-    LOG_ERROR("module", "RoguelikeMgr: {} failed for run {} (map {})", failedStep, run.RunId, mapId);
+    LOG_ERROR("module.atlas", "RoguelikeMgr: {} failed for run {} (map {})", failedStep, run.RunId, mapId);
 
     // The cleanup frees the session, so only the saved id is used from here on.
     sAtlasMgr->CleanupRoguelikeSession(sessionId, false);
@@ -886,7 +886,7 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
 
     if (!leader)
     {
-        LOG_WARN("module", "RoguelikeMgr: No online leader for run {}", run.RunId);
+        LOG_WARN("module.atlas", "RoguelikeMgr: No online leader for run {}", run.RunId);
         return false;
     }
 
@@ -895,7 +895,7 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
     if (Player* capped = AtlasMgr::FindAtInstanceCap(party))
     {
         AnnounceToRun(run, AtlasMgr::InstanceCapNotice(capped));
-        LOG_INFO("module", "RoguelikeMgr: Run {} stopped by the hourly instance cap ({})",
+        LOG_INFO("module.atlas", "RoguelikeMgr: Run {} stopped by the hourly instance cap ({})",
             run.RunId, capped->GetName());
         return false;
     }
@@ -903,7 +903,7 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
     uint32 const mapId = OpenRandomFloor(run, leader, party);
     if (!mapId)
     {
-        LOG_WARN("module", "RoguelikeMgr: No dungeon would open for run {} tier {}",
+        LOG_WARN("module.atlas", "RoguelikeMgr: No dungeon would open for run {} tier {}",
             run.RunId, run.CurrentTier);
         return false;
     }
@@ -918,7 +918,7 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
     AnnounceToRun(run, Acore::StringFormat("{} An echo of |cFFFFFFFF{}|r forms — |cFFFF0000depth {}|r.",
         CHAT_PREFIX_ENDLESS, dg ? dg->Name : "an unknown place", run.CurrentTier));
 
-    LOG_INFO("module", "RoguelikeMgr: Run {} transitioned to tier {} — map {} ({})",
+    LOG_INFO("module.atlas", "RoguelikeMgr: Run {} transitioned to tier {} — map {} ({})",
         run.RunId, run.CurrentTier, mapId,
         dg ? dg->Name.c_str() : "?");
 
@@ -1022,7 +1022,7 @@ void RoguelikeMgr::Update(uint32 diff)
 
     for (uint32 rid : toAbandon)
     {
-        LOG_INFO("module", "RoguelikeMgr: Run {} — all players offline, abandoning.", rid);
+        LOG_INFO("module.atlas", "RoguelikeMgr: Run {} — all players offline, abandoning.", rid);
         EndRun(rid, false);
     }
 }
@@ -1145,7 +1145,7 @@ void RoguelikeMgr::LoadAllRoguelikePlayerStats()
 
     if (!result)
     {
-        LOG_INFO("module", "RoguelikeMgr: No roguelike player stats found.");
+        LOG_INFO("module.atlas", "RoguelikeMgr: No roguelike player stats found.");
         return;
     }
 
@@ -1169,7 +1169,7 @@ void RoguelikeMgr::LoadAllRoguelikePlayerStats()
         ++count;
     } while (result->NextRow());
 
-    LOG_INFO("module", "RoguelikeMgr: Loaded roguelike stats for {} players.", count);
+    LOG_INFO("module.atlas", "RoguelikeMgr: Loaded roguelike stats for {} players.", count);
 }
 
 RoguelikePlayerStats RoguelikeMgr::GetRoguelikePlayerStats(ObjectGuid guid) const

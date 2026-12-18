@@ -37,13 +37,13 @@ public:
         Session* session = sAtlasMgr->GetSessionByPlayer(player->GetGUID());
         if (!session || !AtlasMgr::IsOnSessionMap(*session, map))
         {
-            LOG_DEBUG("module", "Atlas: OnPlayerEnterAll — {} entered map {} but has no session there",
+            LOG_DEBUG("module.atlas", "Atlas: OnPlayerEnterAll — {} entered map {} but has no session there",
                 player->GetName(), map->GetId());
             return;
         }
 
         uint32 const sessionId = session->SessionId;
-        LOG_INFO("module", "Atlas: OnPlayerEnterAll — {} entered map {} (session {} state {} mapId {} mobs {} bosses {})",
+        LOG_INFO("module.atlas", "Atlas: OnPlayerEnterAll — {} entered map {} (session {} state {} mapId {} mobs {} bosses {})",
             player->GetName(), map->GetId(), sessionId,
             static_cast<int>(session->State), session->MapId,
             session->TotalMobs, session->TotalBosses);
@@ -76,7 +76,7 @@ public:
 
         sAtlasMgr->PopulateDungeon(live, instance);
 
-        LOG_INFO("module", "Atlas: Session {} — populated via OnPlayerEnterAll (player {}, map {}, mobs {}, bosses {})",
+        LOG_INFO("module.atlas", "Atlas: Session {} — populated via OnPlayerEnterAll (player {}, map {}, mobs {}, bosses {})",
             live->SessionId, player->GetName(), map->GetId(),
             live->TotalMobs, live->TotalBosses);
 

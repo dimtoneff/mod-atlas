@@ -116,7 +116,7 @@ void AtlasMgr::LoadRewardItems()
         } while (result->NextRow());
     }
 
-    LOG_INFO("module", "Atlas: {} reward items cached.", _rewardItems.size());
+    LOG_INFO("module.atlas", "Atlas: {} reward items cached.", _rewardItems.size());
 }
 
 // Cache items for mob loot drops
@@ -167,7 +167,7 @@ void AtlasMgr::LoadLootPool()
     for (auto const& li : _lootPool)
         if (li.Quality <= 4) ++counts[li.Quality];
 
-    LOG_INFO("module", "Atlas: {} mob loot items cached "
+    LOG_INFO("module.atlas", "Atlas: {} mob loot items cached "
         "(grey={}, white={}, green={}, blue={}, epic={}).",
         _lootPool.size(), counts[0], counts[1], counts[2], counts[3], counts[4]);
 }
@@ -213,7 +213,7 @@ void AtlasMgr::LoadTierGear()
         } while (result->NextRow());
     }
 
-    LOG_INFO("module", "Atlas: {} map-run gear items cached (item level 187+).", _tierGear.size());
+    LOG_INFO("module.atlas", "Atlas: {} map-run gear items cached (item level 187+).", _tierGear.size());
 }
 
 void AtlasMgr::LoadLootTiers()
@@ -241,11 +241,11 @@ void AtlasMgr::LoadLootTiers()
         } while (result->NextRow());
     }
     else
-        LOG_ERROR("module", "Atlas: table atlas_loot_tier is empty or missing (module SQL not applied?): "
+        LOG_ERROR("module.atlas", "Atlas: table atlas_loot_tier is empty or missing (module SQL not applied?): "
             "the default ladder applies.");
 
     _lootTiers = tiers;
-    LOG_INFO("module", "Atlas: rewards ladder loaded ({} of {} tiers from atlas_loot_tier).", rows, MAP_MAX_TIER);
+    LOG_INFO("module.atlas", "Atlas: rewards ladder loaded ({} of {} tiers from atlas_loot_tier).", rows, MAP_MAX_TIER);
 }
 
 LootTier AtlasMgr::GetLootTier(uint8 tier) const
@@ -267,7 +267,7 @@ void AtlasMgr::DistributeRewards(Session* session)
 {
     if (!session) return;
 
-    LOG_INFO("module", "Atlas: DistributeRewards — EffectiveLevel={}, rewardPool={} items, players={}",
+    LOG_INFO("module.atlas", "Atlas: DistributeRewards — EffectiveLevel={}, rewardPool={} items, players={}",
         session->EffectiveLevel, _rewardItems.size(), session->Players.size());
 
     for (auto const& pd : session->Players)
@@ -275,7 +275,7 @@ void AtlasMgr::DistributeRewards(Session* session)
         Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
         if (!p || !p->IsInWorld())
         {
-            LOG_WARN("module", "Atlas: Player {} not found/not in world for rewards", pd.PlayerGuid.GetCounter());
+            LOG_WARN("module.atlas", "Atlas: Player {} not found/not in world for rewards", pd.PlayerGuid.GetCounter());
             continue;
         }
         GiveRunReward(*session, p);
@@ -368,7 +368,7 @@ void AtlasMgr::GiveItemReward(Player* player, uint8 level, uint8 quality)
     // but still maintain level appropriateness
     if (!itemEntry && quality > 2)
     {
-        LOG_WARN("module", "Atlas: No quality {} items for level {}, class {}. Trying lower quality...",
+        LOG_WARN("module.atlas", "Atlas: No quality {} items for level {}, class {}. Trying lower quality...",
             quality, level, playerClass);
         for (uint8 q = quality - 1; q >= 2 && !itemEntry; --q)
             itemEntry = SelectRewardItem(level, q, playerClass);
@@ -376,7 +376,7 @@ void AtlasMgr::GiveItemReward(Player* player, uint8 level, uint8 quality)
 
     if (!itemEntry)
     {
-        LOG_ERROR("module", "Atlas: No suitable reward item for player {} (level {}, class {}, quality {}). "
+        LOG_ERROR("module.atlas", "Atlas: No suitable reward item for player {} (level {}, class {}, quality {}). "
             "Reward pool has {} items total. Gold only.",
             player->GetName(), level, playerClass, quality, _rewardItems.size());
         if (player->GetSession())
@@ -385,7 +385,7 @@ void AtlasMgr::GiveItemReward(Player* player, uint8 level, uint8 quality)
         return;
     }
 
-    LOG_DEBUG("module", "Atlas: Giving item {} to {} (level {}, quality {}, class {})",
+    LOG_DEBUG("module.atlas", "Atlas: Giving item {} to {} (level {}, quality {}, class {})",
         itemEntry, player->GetName(), level, quality, playerClass);
 
     PendingReward reward;
@@ -462,7 +462,7 @@ void AtlasMgr::MailPendingRewards(Player* player)
         Item* mailItem = Item::CreateItem(reward.Entry, 1, player);
         if (!mailItem)
         {
-            LOG_ERROR("module", "Atlas: Failed to create mail item {} for {}", reward.Entry, player->GetName());
+            LOG_ERROR("module.atlas", "Atlas: Failed to create mail item {} for {}", reward.Entry, player->GetName());
             continue;
         }
         mailItem->SaveToDB(trans);       // see StoreOrMailRewardItem
@@ -480,7 +480,7 @@ void AtlasMgr::MailPendingRewards(Player* player)
                 MailSender(MAIL_NORMAL, 0, MAIL_STATIONERY_GM));
     }
     CharacterDatabase.CommitTransaction(trans);
-    LOG_INFO("module", "Atlas: {} logged out with {} reward item(s) waiting; sent by mail.", player->GetName(),
+    LOG_INFO("module.atlas", "Atlas: {} logged out with {} reward item(s) waiting; sent by mail.", player->GetName(),
         items.size());
 }
 
@@ -521,7 +521,7 @@ void AtlasMgr::StoreOrMailRewardItem(Player* player, PendingReward const& reward
     Item* mailItem = Item::CreateItem(itemEntry, 1, player);
     if (!mailItem)
     {
-        LOG_ERROR("module", "Atlas: Failed to create mail item {} for {}", itemEntry, player->GetName());
+        LOG_ERROR("module.atlas", "Atlas: Failed to create mail item {} for {}", itemEntry, player->GetName());
         return;
     }
 
@@ -581,7 +581,7 @@ void AtlasMgr::MailItemReward(Player* player, uint8 level, uint8 quality,
 
     if (!itemEntry)
     {
-        LOG_ERROR("module", "Atlas: No reward item found for mail to {} (level {}, class {})",
+        LOG_ERROR("module.atlas", "Atlas: No reward item found for mail to {} (level {}, class {})",
             player->GetName(), level, playerClass);
         return;
     }
@@ -613,7 +613,7 @@ void AtlasMgr::MailItemReward(Player* player, uint8 level, uint8 quality,
     }
     else
     {
-        LOG_ERROR("module", "Atlas: Failed to create mail item {} for {}", itemEntry, player->GetName());
+        LOG_ERROR("module.atlas", "Atlas: Failed to create mail item {} for {}", itemEntry, player->GetName());
     }
 }
 
@@ -637,7 +637,7 @@ void AtlasMgr::DistributeRoguelikeRewards(uint32 tier, uint8 effectiveLevel,
     else if (tier >= 5) { blueItems = 2; }
     else if (tier >= 3) { blueItems = 1; greenItems = 1; }
 
-    LOG_INFO("module", "Atlas: DistributeRoguelikeRewards — tier={}, level={}, "
+    LOG_INFO("module.atlas", "Atlas: DistributeRoguelikeRewards — tier={}, level={}, "
         "blue={}, green={}, epic={}, epicChance={}%, gold={}",
         tier, rewardLevel, blueItems, greenItems, epicItems, epicChance, tierGold);
 
@@ -791,7 +791,7 @@ uint32 AtlasMgr::SelectRewardItem(uint8 level, uint8 quality, uint32 playerClass
 
         if (!cands.empty())
         {
-            LOG_DEBUG("module", "Atlas: SelectRewardItem(level={}, quality={}, class={}) "
+            LOG_DEBUG("module.atlas", "Atlas: SelectRewardItem(level={}, quality={}, class={}) "
                 "-> {} candidates in window [{}, {}]",
                 level, quality, playerClass, cands.size(), lo, hi);
 
@@ -816,7 +816,7 @@ uint32 AtlasMgr::SelectRewardItem(uint8 level, uint8 quality, uint32 playerClass
         }
     }
 
-    LOG_WARN("module", "Atlas: SelectRewardItem(level={}, quality={}, class={}) "
+    LOG_WARN("module.atlas", "Atlas: SelectRewardItem(level={}, quality={}, class={}) "
         "-> NO candidates found in reward pool ({} items total)",
         level, quality, playerClass, _rewardItems.size());
 
@@ -881,7 +881,7 @@ uint32 AtlasMgr::SelectLootItem(uint8 level, uint8 minQuality, uint8 maxQuality,
 
         if (!cands.empty())
         {
-            LOG_DEBUG("module", "Atlas: SelectLootItem(level={}, quality={}-{}, eqOnly={}, class={}) "
+            LOG_DEBUG("module.atlas", "Atlas: SelectLootItem(level={}, quality={}-{}, eqOnly={}, class={}) "
                 "-> {} candidates in window [{}, {}]",
                 level, minQuality, maxQuality, equipmentOnly, playerClass, cands.size(), lo, hi);
 
@@ -905,7 +905,7 @@ uint32 AtlasMgr::SelectLootItem(uint8 level, uint8 minQuality, uint8 maxQuality,
         }
     }
 
-    LOG_WARN("module", "Atlas: SelectLootItem(level={}, quality={}-{}, eqOnly={}, class={}) "
+    LOG_WARN("module.atlas", "Atlas: SelectLootItem(level={}, quality={}-{}, eqOnly={}, class={}) "
         "-> NO candidates found in loot pool ({} items total)",
         level, minQuality, maxQuality, equipmentOnly, playerClass, _lootPool.size());
 
@@ -1082,14 +1082,14 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
         uint32 entry = SelectLootItem(level, minQ, maxQ, eqOnly, eqOnly ? lootClass : 0);
         if (!entry)
         {
-            LOG_WARN("module", "Atlas: FillCreatureLoot failed to find item (level={}, quality={}-{}, eqOnly={}, class={})",
+            LOG_WARN("module.atlas", "Atlas: FillCreatureLoot failed to find item (level={}, quality={}-{}, eqOnly={}, class={})",
                 level, minQ, maxQ, eqOnly, lootClass);
             return false;
         }
 
         AddGeneratedLoot(loot, entry);
         ++itemsAdded;
-        LOG_DEBUG("module", "Atlas: Added loot item {} (quality {}-{}) to {} (boss={})",
+        LOG_DEBUG("module.atlas", "Atlas: Added loot item {} (quality {}-{}) to {} (boss={})",
             entry, minQ, maxQ, creature->GetName(), isBoss);
         return true;
     };
@@ -1219,7 +1219,7 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
                 creature->SendUpdateToPlayer(p);
         }
 
-        LOG_DEBUG("module", "Atlas: Group loot triggered for {} — {} items, "
+        LOG_DEBUG("module.atlas", "Atlas: Group loot triggered for {} — {} items, "
             "lootMethod={}, threshold={}, groupSize={}",
             creature->GetName(), loot.items.size(),
             static_cast<int>(group->GetLootMethod()), threshold, group->GetMembersCount());
@@ -1229,7 +1229,7 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
         creature->SetLootRecipient(looter);
     }
 
-    LOG_DEBUG("module", "Atlas: FillCreatureLoot complete for {} (GUID: {}, Boss: {}, Level: {}, Gold: {}, Items: {})",
+    LOG_DEBUG("module.atlas", "Atlas: FillCreatureLoot complete for {} (GUID: {}, Boss: {}, Level: {}, Gold: {}, Items: {})",
         creature->GetName(), creature->GetGUID().GetCounter(), isBoss, level, loot.gold, itemsAdded);
 }
 

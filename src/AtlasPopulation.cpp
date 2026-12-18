@@ -250,7 +250,7 @@ void AtlasMgr::LoadCreaturePools()
 
     if (!result)
     {
-        LOG_ERROR("module", "Atlas: creature_template query returned NO results — check your world DB!");
+        LOG_ERROR("module.atlas", "Atlas: creature_template query returned NO results — check your world DB!");
         return;
     }
 
@@ -280,7 +280,7 @@ void AtlasMgr::LoadCreaturePools()
         } while (result->NextRow());
     }
 
-    LOG_INFO("module", "Atlas: Loaded {} trash creatures, {} potential bosses.",
+    LOG_INFO("module.atlas", "Atlas: Loaded {} trash creatures, {} potential bosses.",
         trashCount, bossCount);
 
     static char const* typeNames[] = {
@@ -290,13 +290,13 @@ void AtlasMgr::LoadCreaturePools()
     for (auto const& [type, vec] : _creaturesByType)
     {
         char const* name = (type <= 10) ? typeNames[type] : "Unknown";
-        LOG_INFO("module", "Atlas:   Trash type {} ({}): {} entries",
+        LOG_INFO("module.atlas", "Atlas:   Trash type {} ({}): {} entries",
             type, name, vec.size());
     }
     for (auto const& [type, vec] : _bossCreatures)
     {
         char const* name = (type <= 10) ? typeNames[type] : "Unknown";
-        LOG_INFO("module", "Atlas:   Boss  type {} ({}): {} entries",
+        LOG_INFO("module.atlas", "Atlas:   Boss  type {} ({}): {} entries",
             type, name, vec.size());
     }
 }
@@ -310,7 +310,7 @@ void AtlasMgr::LoadDungeonBossPool()
     auto const& dungeons = sAtlasConfig->GetDungeons();
     if (dungeons.empty())
     {
-        LOG_WARN("module", "Atlas: No dungeons configured — dungeon boss pool empty.");
+        LOG_WARN("module.atlas", "Atlas: No dungeons configured — dungeon boss pool empty.");
         return;
     }
 
@@ -349,7 +349,7 @@ void AtlasMgr::LoadDungeonBossPool()
 
     if (!result)
     {
-        LOG_WARN("module", "Atlas: Dungeon boss pool query returned no results.");
+        LOG_WARN("module.atlas", "Atlas: Dungeon boss pool query returned no results.");
         return;
     }
 
@@ -367,11 +367,11 @@ void AtlasMgr::LoadDungeonBossPool()
         _dungeonBossPool[e.Type].push_back(e);
         ++count;
 
-        LOG_DEBUG("module", "Atlas: Dungeon boss: {} (entry {}, type {}, level {}-{})",
+        LOG_DEBUG("module.atlas", "Atlas: Dungeon boss: {} (entry {}, type {}, level {}-{})",
             f[1].Get<std::string>(), e.Entry, e.Type, e.MinLevel, e.MaxLevel);
     } while (result->NextRow());
 
-    LOG_INFO("module", "Atlas: Loaded {} real dungeon bosses into boss pool.", count);
+    LOG_INFO("module.atlas", "Atlas: Loaded {} real dungeon bosses into boss pool.", count);
 
     static char const* typeNames[] = {
         "None", "Beast", "Dragonkin", "Demon", "Elemental",
@@ -380,7 +380,7 @@ void AtlasMgr::LoadDungeonBossPool()
     for (auto const& [type, vec] : _dungeonBossPool)
     {
         char const* name = (type <= 10) ? typeNames[type] : "Unknown";
-        LOG_INFO("module", "Atlas:   Dungeon boss type {} ({}): {} entries",
+        LOG_INFO("module.atlas", "Atlas:   Dungeon boss type {} ({}): {} entries",
             type, name, vec.size());
     }
 }
@@ -438,7 +438,7 @@ void AtlasMgr::ClearDungeonCreatures(InstanceMap* map, bool stockSweep)
 
     if (!stockSweep)
     {
-        LOG_INFO("module", "Atlas: Cleared {} tracked creatures from clone map {} (inst {})", totalRemoved,
+        LOG_INFO("module.atlas", "Atlas: Cleared {} tracked creatures from clone map {} (inst {})", totalRemoved,
             map->GetId(), instanceId);
         return;
     }
@@ -496,7 +496,7 @@ void AtlasMgr::ClearDungeonCreatures(InstanceMap* map, bool stockSweep)
         break;
     }
 
-    LOG_INFO("module", "Atlas: Cleared {} tracked + {} DB + {} grid creatures from map {} (inst {})",
+    LOG_INFO("module.atlas", "Atlas: Cleared {} tracked + {} DB + {} grid creatures from map {} (inst {})",
         totalRemoved, dbRemoved, gridRemoved, map->GetId(), instanceId);
 }
 
@@ -518,7 +518,7 @@ void AtlasMgr::OpenAllDoors(InstanceMap* map)
         if (go && go->IsInWorld())
             go->Delete();
 
-    LOG_DEBUG("module", "Atlas: Removed {} doors from instance.", doors.size());
+    LOG_DEBUG("module.atlas", "Atlas: Removed {} doors from instance.", doors.size());
 }
 
 // Populate dungeon with themed creatures and bosses
@@ -526,7 +526,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
 {
     if (!session || !map) return;
 
-    LOG_INFO("module", "Atlas: PopulateDungeon ENTRY — session {} map {} instId {} mobs {} bosses {}",
+    LOG_INFO("module.atlas", "Atlas: PopulateDungeon ENTRY — session {} map {} instId {} mobs {} bosses {}",
         session->SessionId, session->MapId, map->GetInstanceId(),
         session->TotalMobs, session->TotalBosses);
 
@@ -562,7 +562,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             }
         }
         if (bossesNeutralized > 0)
-            LOG_INFO("module", "Atlas: Neutralized {} InstanceScript boss encounter(s) in map {}",
+            LOG_INFO("module.atlas", "Atlas: Neutralized {} InstanceScript boss encounter(s) in map {}",
                 bossesNeutralized, map->GetId());
     }
 
@@ -586,14 +586,14 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             p->RemoveAura(spellId);
 
         if (!toRemove.empty())
-            LOG_DEBUG("module", "Atlas: Purged {} lingering debuff(s) from {}",
+            LOG_DEBUG("module.atlas", "Atlas: Purged {} lingering debuff(s) from {}",
                 toRemove.size(), p->GetName());
     }
 
     std::shared_ptr<Layout const> layout = GetLayout(session->MapId);
     if (!layout || (layout->Anchors.empty() && layout->Arenas.empty()))
     {
-        LOG_ERROR("module", "Atlas: No layout for map {}", session->MapId);
+        LOG_ERROR("module.atlas", "Atlas: No layout for map {}", session->MapId);
         return;
     }
 
@@ -619,7 +619,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
         ? CorruptionShares{ 0, 0, 100 }
         : sAtlasConfig->GetCorruptionShares(CorruptionLevel(session->Tier));
 
-    LOG_INFO("module", "Atlas: Populating session {} — theme '{}', band {}-{}, target lvl {}, tier {}, "
+    LOG_INFO("module.atlas", "Atlas: Populating session {} — theme '{}', band {}-{}, target lvl {}, tier {}, "
         "health x{:.2f}, damage x{:.2f}, packs {}/{}/{} native/touched/Scourge",
         session->SessionId, theme->Name, bandMin, bandMax, targetLevel, session->Tier,
         SessionHealthFactor(*session), SessionDamageFactor(*session), shares.Native, shares.Touched, shares.Scourge);
@@ -818,7 +818,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             ++raresSpawned;
             rareNotes.push_back(Acore::StringFormat("|cFFFF8800{}|r ({})", c->GetName(),
                 sAtlasAffixes->Describe(own, false)));
-            LOG_INFO("module", "Atlas: Rare {} (entry {}) at ({:.1f}, {:.1f}, {:.1f}): {}", c->GetName(), entry,
+            LOG_INFO("module.atlas", "Atlas: Rare {} (entry {}) at ({:.1f}, {:.1f}, {:.1f}): {}", c->GetName(), entry,
                 pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), sAtlasAffixes->Codes(own));
         }
         ++spawnedMobs;
@@ -890,7 +890,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             entry = arena.NativeEntry;
         if (!entry)
             entry = SelectDungeonBoss(theme, session->Rng);
-        if (!entry) { LOG_WARN("module", "Atlas: No boss candidate."); continue; }
+        if (!entry) { LOG_WARN("module.atlas", "Atlas: No boss candidate."); continue; }
 
         Session::PendingBoss boss;
         boss.Entry   = entry;
@@ -907,7 +907,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
     session->ForcesThreshold = summonAt
         ? ForcesThreshold(session->ForcesTotal, summonAt, sAtlasConfig->GetBossForcesCap()) : 0;
     if (summonAt)
-        LOG_INFO("module", "Atlas: Session {} — {} master{} wait for {} of {} forces ({}%).", session->SessionId,
+        LOG_INFO("module.atlas", "Atlas: Session {} — {} master{} wait for {} of {} forces ({}%).", session->SessionId,
             bossesSpawned, bossesSpawned != 1 ? "s" : "", session->ForcesThreshold, session->ForcesTotal, summonAt);
     session->TotalBosses = bossesSpawned;
 
@@ -921,7 +921,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             e.GetPositionY() + std::sin(back) * 3.0f, e.GetPositionZ(), e.GetOrientation() }, 4 * 3600);
     }
 
-    LOG_INFO("module", "Atlas: Session {} — {} mobs spawned, {} master{} {}.", session->SessionId, session->TotalMobs,
+    LOG_INFO("module.atlas", "Atlas: Session {} — {} mobs spawned, {} master{} {}.", session->SessionId, session->TotalMobs,
         session->TotalBosses, session->TotalBosses != 1 ? "s" : "",
         session->PendingBosses.empty() ? "at their spots" : "waiting for the forces bar");
 
@@ -944,7 +944,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             }
         }
         if (encountersReset > 0)
-            LOG_INFO("module", "Atlas: Reset {} encounter(s) to NOT_STARTED for boss AI activation.",
+            LOG_INFO("module.atlas", "Atlas: Reset {} encounter(s) to NOT_STARTED for boss AI activation.",
                 encountersReset);
     }
 
@@ -976,12 +976,12 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             // Track for cleanup — ClearDungeonCreatures() will despawn it
             trackGuid(vendor->GetGUID());
 
-            LOG_INFO("module", "Atlas: Spawned roguelike vendor at ({:.1f}, {:.1f}, {:.1f}) for session {}",
+            LOG_INFO("module.atlas", "Atlas: Spawned roguelike vendor at ({:.1f}, {:.1f}, {:.1f}) for session {}",
                 vendorX, vendorY, vendorZ, session->SessionId);
         }
         else
         {
-            LOG_WARN("module", "Atlas: Failed to spawn roguelike vendor for session {}",
+            LOG_WARN("module.atlas", "Atlas: Failed to spawn roguelike vendor for session {}",
                 session->SessionId);
         }
     }
@@ -1031,7 +1031,7 @@ void AtlasMgr::LoadThemes()
             t.SortOrder = f[4].Get<int32>();
             if (t.Id >= 100)
             {
-                LOG_ERROR("module", "Atlas: atlas_theme {} skipped: theme IDs must stay below 100 (gossip menus).",
+                LOG_ERROR("module.atlas", "Atlas: atlas_theme {} skipped: theme IDs must stay below 100 (gossip menus).",
                     t.Id);
                 continue;
             }
@@ -1039,7 +1039,7 @@ void AtlasMgr::LoadThemes()
         } while (r->NextRow());
     }
     else
-        LOG_ERROR("module", "Atlas: table atlas_theme is empty or missing (module SQL not applied?): "
+        LOG_ERROR("module.atlas", "Atlas: table atlas_theme is empty or missing (module SQL not applied?): "
             "only the config themes are available.");
 
     std::map<uint32, ThemePool> pools;
@@ -1102,7 +1102,7 @@ void AtlasMgr::LoadThemes()
     }
     sAtlasConfig->SetDatabaseThemes(std::move(themes));
 
-    LOG_INFO("module", "Atlas: {} database themes, {} pool entries ({} unfit to spawn, skipped), {} curation rows, "
+    LOG_INFO("module.atlas", "Atlas: {} database themes, {} pool entries ({} unfit to spawn, skipped), {} curation rows, "
         "{} creatures whose SmartAI is for quests only.", themeCount, poolRows, unfit, curationCount, questScriptCount);
 }
 
@@ -1249,7 +1249,7 @@ Creature* AtlasMgr::SummonRunBoss(Session& session, Map* map, Session::PendingBo
     sc.IsBoss = true;
     session.SpawnedCreatures.push_back(sc);
 
-    LOG_INFO("module", "Atlas: Boss spawned — entry {}, name '{}', {}, at ({:.1f}, {:.1f}, {:.1f}), level {}",
+    LOG_INFO("module.atlas", "Atlas: Boss spawned — entry {}, name '{}', {}, at ({:.1f}, {:.1f}, {:.1f}), level {}",
         b->GetEntry(), b->GetName(), boss.Scourge ? "Scourge" : boss.Touched ? "Scourge-touched" : "native",
         pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), b->GetLevel());
     return b;
@@ -1294,7 +1294,7 @@ void AtlasMgr::UpdateForces(Session& session)
         _mapSpawns[session.InstanceId].push_back(request);
         _mapSpawnCount.fetch_add(1, std::memory_order_relaxed);
     }
-    LOG_INFO("module", "Atlas: Session {} — {} of {} forces slain: the master is called.", session.SessionId,
+    LOG_INFO("module.atlas", "Atlas: Session {} — {} of {} forces slain: the master is called.", session.SessionId,
         killed, session.ForcesTotal);
 }
 
@@ -1467,7 +1467,7 @@ uint32 AtlasMgr::SelectCreatureForTheme(Theme const* theme, bool isBoss, RunRng&
     // Fallback: any type
     if (candidates.empty() && !anyType)
     {
-        LOG_WARN("module", "Atlas: No '{}' creatures found — falling back to any type.",
+        LOG_WARN("module.atlas", "Atlas: No '{}' creatures found — falling back to any type.",
             theme->Name);
 
         if (isBoss)
@@ -1501,12 +1501,12 @@ uint32 AtlasMgr::SelectCreatureForTheme(Theme const* theme, bool isBoss, RunRng&
 
     if (!candidates.empty())
     {
-        LOG_DEBUG("module", "Atlas: {} candidates for theme '{}' (boss={})",
+        LOG_DEBUG("module.atlas", "Atlas: {} candidates for theme '{}' (boss={})",
             candidates.size(), theme->Name, isBoss);
         return rng.Pick(candidates);
     }
 
-    LOG_ERROR("module", "Atlas: ZERO candidates for theme '{}' (boss={})",
+    LOG_ERROR("module.atlas", "Atlas: ZERO candidates for theme '{}' (boss={})",
         theme->Name, isBoss);
     return 0;
 }
@@ -1540,7 +1540,7 @@ uint32 AtlasMgr::SelectDungeonBoss(Theme const* theme, RunRng& rng)
     // Fallback: any dungeon boss
     if (candidates.empty())
     {
-        LOG_DEBUG("module", "Atlas: No themed dungeon boss for '{}' — using any dungeon boss.",
+        LOG_DEBUG("module.atlas", "Atlas: No themed dungeon boss for '{}' — using any dungeon boss.",
             theme->Name);
         for (auto const& [type, vec] : _dungeonBossPool)
             for (auto const& e : vec)
@@ -1550,12 +1550,12 @@ uint32 AtlasMgr::SelectDungeonBoss(Theme const* theme, RunRng& rng)
     // Last resort: generic boss pool
     if (candidates.empty())
     {
-        LOG_WARN("module", "Atlas: Dungeon boss pool empty — falling back to generic boss selection.");
+        LOG_WARN("module.atlas", "Atlas: Dungeon boss pool empty — falling back to generic boss selection.");
         return SelectCreatureForTheme(theme, true, rng);
     }
 
     uint32 entry = rng.Pick(candidates);
-    LOG_DEBUG("module", "Atlas: Selected dungeon boss entry {} from {} candidates (theme '{}')",
+    LOG_DEBUG("module.atlas", "Atlas: Selected dungeon boss entry {} from {} candidates (theme '{}')",
         entry, candidates.size(), theme->Name);
     return entry;
 }

@@ -99,7 +99,7 @@ void AtlasMgr::LoadCloneMaps()
                 std::string const why = CheckClone(c);
                 if (!why.empty())
                 {
-                    LOG_ERROR("module", "Atlas: clone map {} ({}, source {}) is not usable: {}.", c.CloneId,
+                    LOG_ERROR("module.atlas", "Atlas: clone map {} ({}, source {}) is not usable: {}.", c.CloneId,
                         c.Name, c.SourceId, why);
                     continue;
                 }
@@ -110,16 +110,16 @@ void AtlasMgr::LoadCloneMaps()
 
     std::vector<CloneMap> const kept = sAtlasConfig->SetClones(usable);
     for (CloneMap const& c : kept)
-        LOG_INFO("module", "Atlas: clone map {} ({}) echoes map {}.", c.CloneId, c.Name, c.SourceId);
+        LOG_INFO("module.atlas", "Atlas: clone map {} ({}) echoes map {}.", c.CloneId, c.Name, c.SourceId);
     if (kept.size() != usable.size())
-        LOG_ERROR("module", "Atlas: {} clone row(s) dropped: a second clone of the same source, or a clone of a "
+        LOG_ERROR("module.atlas", "Atlas: {} clone row(s) dropped: a second clone of the same source, or a clone of a "
             "clone.", usable.size() - kept.size());
 
     if (sAtlasConfig->IsClonesEnabled())
-        LOG_INFO("module", "Atlas: clone maps ON, {} usable; runs open there for accounts that opted in.",
+        LOG_INFO("module.atlas", "Atlas: clone maps ON, {} usable; runs open there for accounts that opted in.",
             kept.size());
     else
-        LOG_INFO("module", "Atlas: clone maps off (Atlas.Clones.Enable = 0); {} usable clone(s) wait.", kept.size());
+        LOG_INFO("module.atlas", "Atlas: clone maps off (Atlas.Clones.Enable = 0); {} usable clone(s) wait.", kept.size());
 }
 
 void AtlasMgr::LoadCloneOptIns()

@@ -16,7 +16,7 @@ void AddSC_go_atlas_lens();
 
 void Addmod_atlasScripts()
 {
-    LOG_INFO("module", "Atlas: Registering scripts...");
+    LOG_INFO("module.atlas", "Atlas: Registering scripts...");
 
     AddSC_npc_atlas_chronicler();
     AddSC_atlas_player_script();

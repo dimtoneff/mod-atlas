@@ -43,7 +43,7 @@ void AtlasMgr::LoadAtmosphere()
         } while (result->NextRow());
     }
     else
-        LOG_ERROR("module", "Atlas: table atlas_atmosphere is empty or missing (module SQL not applied?): "
+        LOG_ERROR("module.atlas", "Atlas: table atlas_atmosphere is empty or missing (module SQL not applied?): "
             "runs keep the dungeon's own sky.");
 
     // Fogs (tools/clones/fogs.json, staged until installed): their spells
@@ -66,7 +66,7 @@ void AtlasMgr::LoadAtmosphere()
                 r.FogSpell   = f[3].Get<uint32>();
                 if (!sSpellMgr->GetSpellInfo(r.FogSpell))
                 {
-                    LOG_ERROR("module", "Atlas: atlas_fog names spell {}, which the server does not know "
+                    LOG_ERROR("module.atlas", "Atlas: atlas_fog names spell {}, which the server does not know "
                         "(atlas_fogs.sql not applied?): row skipped.", r.FogSpell);
                     continue;
                 }
@@ -81,7 +81,7 @@ void AtlasMgr::LoadAtmosphere()
     _atmosphere = std::move(rows);
     _fogs = std::move(fogs);
     _fogSpells = std::move(fogSpells);
-    LOG_INFO("module", "Atlas: {} atmosphere looks and {} fog rows ({} fogs) loaded.", _atmosphere.size(),
+    LOG_INFO("module.atlas", "Atlas: {} atmosphere looks and {} fog rows ({} fogs) loaded.", _atmosphere.size(),
         _fogs.size(), _fogSpells.size());
 }
 
@@ -169,7 +169,7 @@ void AtlasMgr::SendAtmosphere(Player* player, Session const& session, bool log)
 
     RunLook const look = GetRunLook(session);
     if (log)
-        LOG_INFO("module", "Atlas: Atmosphere for {} on map {} — light {} over anchor {}, affix light {} over {}, "
+        LOG_INFO("module.atlas", "Atlas: Atmosphere for {} on map {} — light {} over anchor {}, affix light {} over {}, "
             "music {}, fog {}.", player->GetName(), session.MapId, look.Light, sAtlasConfig->GetAtmosphereAnchor(),
             look.AffixLight, sAtlasConfig->GetAtmosphereAffixAnchor(), look.Music, look.Fog);
     uint32 const fade = sAtlasConfig->GetAtmosphereFadeMs();

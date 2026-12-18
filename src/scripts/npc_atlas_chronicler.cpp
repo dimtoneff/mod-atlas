@@ -144,7 +144,7 @@ public:
 
         if (sAtlasMgr->GetSessionByPlayer(player->GetGUID()))
         {
-            LOG_INFO("module", "Atlas: NPC blocked {} — still in active session", player->GetName());
+            LOG_INFO("module.atlas", "Atlas: NPC blocked {} — still in active session", player->GetName());
             chat.PSendSysMessage("{} You are already walking an echo.", CHAT_PREFIX);
             player->PlayerTalkClass->SendCloseGossip();
             return true;
@@ -153,7 +153,7 @@ public:
         if (sAtlasMgr->IsOnCooldown(player->GetGUID()))
         {
             uint32 rem = sAtlasMgr->GetRemainingCooldown(player->GetGUID());
-            LOG_INFO("module", "Atlas: NPC blocked {} — cooldown {}s remaining", player->GetName(), rem);
+            LOG_INFO("module.atlas", "Atlas: NPC blocked {} — cooldown {}s remaining", player->GetName(), rem);
             chat.PSendSysMessage(
                 "{} The timeways need |cFFFFFFFF{}|r min |cFFFFFFFF{}|r sec to settle before your next echo.",
                 CHAT_PREFIX, rem / 60, rem % 60);

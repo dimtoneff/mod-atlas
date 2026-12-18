@@ -29,7 +29,7 @@ void StockLayoutProvider::Load(std::vector<DungeonInfo> const& dungeons)
     std::lock_guard<std::mutex> lock(_mutex);
     _layouts = std::move(layouts);
 
-    LOG_INFO("module", "Atlas: Cached stock layouts (entrance, spawn points, bosses) for {} dungeons.",
+    LOG_INFO("module.atlas", "Atlas: Cached stock layouts (entrance, spawn points, bosses) for {} dungeons.",
         _layouts.size());
 }
 
@@ -52,7 +52,7 @@ Position StockLayoutProvider::QueryEntrance(uint32 mapId)
         Field* f = r->Fetch();
         return { f[0].Get<float>(), f[1].Get<float>(), f[2].Get<float>(), f[3].Get<float>() };
     }
-    LOG_WARN("module", "Atlas: No areatrigger_teleport for map {}", mapId);
+    LOG_WARN("module.atlas", "Atlas: No areatrigger_teleport for map {}", mapId);
     return { 0, 0, 0, 0 };
 }
 
@@ -144,7 +144,7 @@ std::shared_ptr<Layout const> StockLayoutProvider::Build(uint32 mapId)
         layout->Arenas.push_back(arena);
     }
     if (!bosses.empty())
-        LOG_INFO("module", "Atlas: Map {} — found {} boss candidate(s). Last boss spawn entry {} at "
+        LOG_INFO("module.atlas", "Atlas: Map {} — found {} boss candidate(s). Last boss spawn entry {} at "
             "({:.1f}, {:.1f}, {:.1f}), MechanicsMask={}, dist={:.1f}",
             mapId, bosses.size(), bosses[0].Entry, bosses[0].Pos.GetPositionX(), bosses[0].Pos.GetPositionY(),
             bosses[0].Pos.GetPositionZ(), bosses[0].MechanicsMask, bosses[0].Dist);
@@ -204,7 +204,7 @@ std::shared_ptr<Layout const> StockLayoutProvider::Build(uint32 mapId)
     // first creature the native boss.
     if (layout->Arenas.empty())
     {
-        LOG_WARN("module", "Atlas: Map {} — no boss creatures found in DB, "
+        LOG_WARN("module.atlas", "Atlas: Map {} — no boss creatures found in DB, "
             "falling back to farthest spawn points.", mapId);
 
         std::size_t const take = std::min<std::size_t>(bossCount, layout->Anchors.size());

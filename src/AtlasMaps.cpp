@@ -144,7 +144,7 @@ void AtlasMgr::LoadMapItems()
     _mapItems = std::move(items);
     _mapGrants = std::move(grants);
     _accountProgress = std::move(progress);
-    LOG_INFO("module", "Atlas: {} Echo Sigils, {} starter grants, {} dungeon records loaded.", _mapItems.size(),
+    LOG_INFO("module.atlas", "Atlas: {} Echo Sigils, {} starter grants, {} dungeon records loaded.", _mapItems.size(),
         _mapGrants.size(), _accountProgress.size());
 }
 
@@ -193,7 +193,7 @@ MapItemData AtlasMgr::GetMapItemData(Item const* item)
     data.ThemeId   = themes.empty() ? 0 : themes.front().Id;
     data.Seed      = rng.Next() | 1;
     PersistMapItem(data);
-    LOG_WARN("module", "Atlas: sigil {} (entry {}) had no atlas_map_item row; persisted recovered echo.",
+    LOG_WARN("module.atlas", "Atlas: sigil {} (entry {}) had no atlas_map_item row; persisted recovered echo.",
         guid, item->GetEntry());
     return data;
 }
@@ -454,9 +454,9 @@ bool AtlasMgr::OpenMapRun(Player* player, GameObject* lens, ObjectGuid itemGuid,
         }
     }
     if (!rift)
-        LOG_ERROR("module", "Atlas: map run {} — the rift beside the Lens could not be summoned.", sessionId);
+        LOG_ERROR("module.atlas", "Atlas: map run {} — the rift beside the Lens could not be summoned.", sessionId);
 
-    LOG_INFO("module", "Atlas: Map run {} opened by {} — tier {}, {}, map {}{}, theme {}, seed {:016X}, affixes {}",
+    LOG_INFO("module.atlas", "Atlas: Map run {} opened by {} — tier {}, {}, map {}{}, theme {}, seed {:016X}, affixes {}",
         sessionId, player->GetName(), data.Tier, MapRarityName(data.Rarity), data.SourceMap,
         runMap != data.SourceMap ? Acore::StringFormat(" in clone {}", runMap) : "", data.ThemeId, data.Seed,
         sAtlasAffixes->Codes(data.Affixes));
@@ -500,7 +500,7 @@ void AtlasMgr::CloseMapRun(Player* player)
     Session* s = player ? GetSessionByPlayer(player->GetGUID()) : nullptr;
     if (!s || !s->IsMapRun)
         return;
-    LOG_INFO("module", "Atlas: Map run {} closed at the Lens by {}.", s->SessionId, player->GetName());
+    LOG_INFO("module.atlas", "Atlas: Map run {} closed at the Lens by {}.", s->SessionId, player->GetName());
     AbandonSession(s->SessionId);
 }
 
@@ -532,7 +532,7 @@ void AtlasMgr::EnsureRift(Player* player, GameObject* lens)
     auto it = _activeSessions.find(sessionId);
     if (it != _activeSessions.end())
         it->second.RiftGuid = rift->GetGUID();
-    LOG_INFO("module", "Atlas: Map run {} — its rift was gone; the Lens called it back.", sessionId);
+    LOG_INFO("module.atlas", "Atlas: Map run {} — its rift was gone; the Lens called it back.", sessionId);
 }
 
 // ---------------------------------------------------------------------------
@@ -855,7 +855,7 @@ void AtlasMgr::RollPackSigils(Session& session)
             GiveMapItem(p, RollMapItem(tier, RollMapRarity(weights, rng), rng));
             Tell(p, Acore::StringFormat("{} Among the fallen, a sigil hums: an echo of tier {}.", CHAT_PREFIX,
                 tier));
-            LOG_INFO("module", "Atlas: Map run {} — pack {} ({} forces, chance {:.2f}%) dropped a tier {} sigil "
+            LOG_INFO("module.atlas", "Atlas: Map run {} — pack {} ({} forces, chance {:.2f}%) dropped a tier {} sigil "
                 "for {}.", session.SessionId, i + 1, forces[i], chance / 1000.0f, tier, p->GetName());
         }
     }
@@ -893,7 +893,7 @@ void AtlasMgr::CompleteMapRun(Session& session, Position const& bossPos)
             if (IsRealPlayer(p))
                 Tell(p, text);
 
-    LOG_INFO("module", "Atlas: Map run {} mended (tier {}, {} wipes, {} rifts left).", session.SessionId,
+    LOG_INFO("module.atlas", "Atlas: Map run {} mended (tier {}, {} wipes, {} rifts left).", session.SessionId,
         session.Tier, session.Wipes, session.PortalsLeft);
 }
 
@@ -984,7 +984,7 @@ void AtlasMgr::ProcessMapSpawns(Map* map)
         float const o = r.Pos.GetOrientation();
         if (!map->SummonGameObject(r.Entry, r.Pos.GetPositionX(), r.Pos.GetPositionY(), r.Pos.GetPositionZ(), o,
             0.0f, 0.0f, std::sin(o / 2.0f), std::cos(o / 2.0f), r.LifetimeSec))
-            LOG_ERROR("module", "Atlas: could not summon gameobject {} in instance {}.", r.Entry,
+            LOG_ERROR("module.atlas", "Atlas: could not summon gameobject {} in instance {}.", r.Entry,
                 map->GetInstanceId());
     }
 

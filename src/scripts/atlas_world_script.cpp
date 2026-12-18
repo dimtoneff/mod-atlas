@@ -31,7 +31,7 @@ public:
 
         if (!sAtlasConfig->IsEnabled())
         {
-            LOG_INFO("module", "Atlas: Disabled in configuration.");
+            LOG_INFO("module.atlas", "Atlas: Disabled in configuration.");
             return;
         }
 
@@ -40,28 +40,28 @@ public:
         // server, which let every paladin (bots included) stack +10% stats per
         // recast (upstream #23). It now uses the module's own spell.
         if (!sSpellMgr->GetSpellInfo(RoguelikeMgr::BUFF_SPELL_ID))
-            LOG_ERROR("module", "Atlas: roguelike buff spell {} is missing from spell_dbc "
+            LOG_ERROR("module.atlas", "Atlas: roguelike buff spell {} is missing from spell_dbc "
                 "(atlas_world_setup.sql not applied?) - floors will grant no stat buff.",
                 RoguelikeMgr::BUFF_SPELL_ID);
 
         sAtlasMgr->Initialize();
         sRoguelikeMgr->Initialize();
 
-        LOG_INFO("module", "===============================================");
-        LOG_INFO("module", " mod-atlas (V0) — Ready");
-        LOG_INFO("module", " {} difficulties | {} themes | {} dungeons",
+        LOG_INFO("module.atlas", "===============================================");
+        LOG_INFO("module.atlas", " mod-atlas (V0) — Ready");
+        LOG_INFO("module.atlas", " {} difficulties | {} themes | {} dungeons",
             sAtlasConfig->GetDifficulties().size(),
             sAtlasConfig->GetThemes().size(),
             sAtlasConfig->GetDungeons().size());
-        LOG_INFO("module", " Level band: +/-{} | Max concurrent: {}",
+        LOG_INFO("module.atlas", " Level band: +/-{} | Max concurrent: {}",
             sAtlasConfig->GetLevelBand(), sAtlasConfig->GetMaxConcurrentRuns());
-        LOG_INFO("module", "===============================================");
+        LOG_INFO("module.atlas", "===============================================");
     }
 
     void OnShutdown() override
     {
         if (!sAtlasConfig->IsEnabled()) return;
-        LOG_INFO("module", "Atlas: Shutdown — {} sessions active.",
+        LOG_INFO("module.atlas", "Atlas: Shutdown — {} sessions active.",
             sAtlasMgr->GetActiveSessionCount());
     }
 

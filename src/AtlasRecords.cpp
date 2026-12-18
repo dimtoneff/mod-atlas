@@ -62,7 +62,7 @@ void AtlasMgr::LoadAllPlayerStats()
 
     if (!result)
     {
-        LOG_INFO("module", "Atlas: No player stats found (table may be empty or missing).");
+        LOG_INFO("module.atlas", "Atlas: No player stats found (table may be empty or missing).");
         return;
     }
 
@@ -85,7 +85,7 @@ void AtlasMgr::LoadAllPlayerStats()
         ++count;
     } while (result->NextRow());
 
-    LOG_INFO("module", "Atlas: Loaded stats for {} players.", count);
+    LOG_INFO("module.atlas", "Atlas: Loaded stats for {} players.", count);
 }
 
 PlayerStats AtlasMgr::GetPlayerStats(ObjectGuid guid) const

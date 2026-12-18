@@ -94,9 +94,9 @@ AtlasMgr* AtlasMgr::Instance()
 // Initialization
 void AtlasMgr::Initialize()
 {
-    LOG_INFO("module", "Atlas: Initializing...");
+    LOG_INFO("module.atlas", "Atlas: Initializing...");
     LoadFromDB();
-    LOG_INFO("module", "Atlas: Ready — {} creature types, {} bosses, {} dungeon bosses, {} reward items, {} loot items.",
+    LOG_INFO("module.atlas", "Atlas: Ready — {} creature types, {} bosses, {} dungeon bosses, {} reward items, {} loot items.",
         _creaturesByType.size(), _bossCreatures.size(), _dungeonBossPool.size(), _rewardItems.size(), _lootPool.size());
 }
 
@@ -202,7 +202,7 @@ Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
     {
         if (_playerToSession.find(roster[i]->GetGUID()) != _playerToSession.end())
         {
-            LOG_WARN("module", "Atlas: CreateSession rejected player {} already in a session",
+            LOG_WARN("module.atlas", "Atlas: CreateSession rejected player {} already in a session",
                 roster[i]->GetGUID().GetCounter());
             return nullptr;
         }
@@ -210,7 +210,7 @@ Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
         {
             if (roster[j]->GetGUID() == roster[i]->GetGUID())
             {
-                LOG_WARN("module", "Atlas: CreateSession rejected duplicate player {}",
+                LOG_WARN("module.atlas", "Atlas: CreateSession rejected duplicate player {}",
                     roster[i]->GetGUID().GetCounter());
                 return nullptr;
             }
@@ -300,7 +300,7 @@ Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
     for (auto const& pd : s.Players)
         _playerToSession[pd.PlayerGuid] = s.SessionId;
 
-    LOG_INFO("module", "Atlas: Session {} — leader {}, party {}, diff {}, level band {}-{}, scale={}, seed {:016X}",
+    LOG_INFO("module.atlas", "Atlas: Session {} — leader {}, party {}, diff {}, level band {}-{}, scale={}, seed {:016X}",
         s.SessionId, leader->GetName(), s.Players.size(),
         diff->Name, s.LevelBandMin, s.LevelBandMax, scaleToParty ? "party" : "tier", s.Seed);
 
@@ -464,7 +464,7 @@ void AtlasMgr::ReleaseInstancesLeftOpen()
     CharacterDatabase.CommitTransaction(trans);
 
     if (released)
-        LOG_INFO("module", "Atlas: Released {} dungeon instance(s) left open by runs before the last shutdown.",
+        LOG_INFO("module.atlas", "Atlas: Released {} dungeon instance(s) left open by runs before the last shutdown.",
             released);
 }
 
@@ -515,7 +515,7 @@ bool AtlasMgr::StartDungeon(Session* session)
         session->EntrancePos.GetPositionY() == 0 &&
         session->EntrancePos.GetPositionZ() == 0)
     {
-        LOG_ERROR("module", "Atlas: No entrance coords for map {}", session->MapId);
+        LOG_ERROR("module.atlas", "Atlas: No entrance coords for map {}", session->MapId);
         return false;
     }
     return true;
@@ -551,7 +551,7 @@ bool AtlasMgr::TeleportPartyIn(Session* session)
                           ent.GetPositionZ(), ent.GetOrientation()))
         {
             ++ok;
-            LOG_INFO("module", "Atlas: TeleportTo queued for {} → map {} ({:.1f}, {:.1f}, {:.1f})",
+            LOG_INFO("module.atlas", "Atlas: TeleportTo queued for {} → map {} ({:.1f}, {:.1f}, {:.1f})",
                 p->GetName(), session->MapId, ent.GetPositionX(), ent.GetPositionY(), ent.GetPositionZ());
             ChatHandler(p->GetSession()).PSendSysMessage(
                 "{} You step into an echo of |cFFFFFFFF{}|r. Defeat its master to mend it.",
@@ -564,7 +564,7 @@ bool AtlasMgr::TeleportPartyIn(Session* session)
         }
         else
         {
-            LOG_ERROR("module", "Atlas: TeleportTo FAILED for {} → map {} ({:.1f}, {:.1f}, {:.1f})",
+            LOG_ERROR("module.atlas", "Atlas: TeleportTo FAILED for {} → map {} ({:.1f}, {:.1f}, {:.1f})",
                 p->GetName(), session->MapId, ent.GetPositionX(), ent.GetPositionY(), ent.GetPositionZ());
             ChatHandler(p->GetSession()).PSendSysMessage(
                 "{} The timeways would not carry you. You may lack access to this dungeon.", CHAT_PREFIX);
@@ -606,7 +606,7 @@ void AtlasMgr::HandleCreatureDeath(Creature* creature, Session* session)
     if (!IsOnSessionMap(*session, creature->GetMap()))
         return;
 
-    LOG_DEBUG("module", "Atlas: HandleCreatureDeath called for {} (GUID: {}) in session {}",
+    LOG_DEBUG("module.atlas", "Atlas: HandleCreatureDeath called for {} (GUID: {}) in session {}",
         creature->GetName(), creature->GetGUID().GetCounter(), session->SessionId);
 
     for (auto& sc : session->SpawnedCreatures)
@@ -618,9 +618,8 @@ void AtlasMgr::HandleCreatureDeath(Creature* creature, Session* session)
             if (!sc.IsDead)
                 sc.IsDead = true;
 
-            LOG_DEBUG("module",
-                "Atlas: Processing death for {} (Boss: {}, Elite: {}, LootFilled: {}, KillCredited: {})",
-                creature->GetName(), sc.IsBoss, sc.IsElite, sc.LootFilled, sc.KillCredited);
+            LOG_DEBUG("module.atlas", "Atlas: Processing death for {} (Boss: {}, Elite: {}, LootFilled: {}, KillCredited: {})",
+            creature->GetName(), sc.IsBoss, sc.IsElite, sc.LootFilled, sc.KillCredited);
 
             // ---- Loot: always fill here (OnUnitDeath fires AFTER core death processing) ----
             if (!sc.LootFilled)
@@ -645,7 +644,7 @@ void AtlasMgr::HandleCreatureDeath(Creature* creature, Session* session)
                     ppc.Resolved   = false;
                     session->PendingPhaseChecks.push_back(ppc);
 
-                    LOG_DEBUG("module", "Atlas: Boss '{}' died — deferring kill count for phase check",
+                    LOG_DEBUG("module.atlas", "Atlas: Boss '{}' died — deferring kill count for phase check",
                         creature->GetName());
                 }
                 else
@@ -682,7 +681,7 @@ void AtlasMgr::OnCreatureDeathHook(Creature* creature)
 {
     if (!creature) return;
 
-    LOG_DEBUG("module", "Atlas: OnCreatureDeathHook called for {} (GUID: {})",
+    LOG_DEBUG("module.atlas", "Atlas: OnCreatureDeathHook called for {} (GUID: {})",
         creature->GetName(), creature->GetGUID().GetCounter());
 
     std::lock_guard<std::mutex> lock(_sessionMutex);
@@ -700,13 +699,13 @@ void AtlasMgr::OnCreatureDeathHook(Creature* creature)
             {
                 if (sc.IsDead)
                 {
-                    LOG_WARN("module", "Atlas: OnCreatureDeathHook - creature {} already marked as dead",
+                    LOG_WARN("module.atlas", "Atlas: OnCreatureDeathHook - creature {} already marked as dead",
                         creature->GetGUID().GetCounter());
                     return;
                 }
 
                 sc.IsDead = true;
-                LOG_DEBUG("module", "Atlas: OnCreatureDeathHook processing death for {} (Boss: {}, Elite: {})",
+                LOG_DEBUG("module.atlas", "Atlas: OnCreatureDeathHook processing death for {} (Boss: {}, Elite: {})",
                     creature->GetName(), sc.IsBoss, sc.IsElite);
 
                 // ----------------------------------------------------------
@@ -737,7 +736,7 @@ void AtlasMgr::OnCreatureDeathHook(Creature* creature)
                         ppc.Resolved   = false;
                         session.PendingPhaseChecks.push_back(ppc);
 
-                        LOG_DEBUG("module", "Atlas: Boss '{}' died — deferring kill count for phase check (entry {})",
+                        LOG_DEBUG("module.atlas", "Atlas: Boss '{}' died — deferring kill count for phase check (entry {})",
                             creature->GetName(), creature->GetEntry());
                     }
                     else
@@ -748,7 +747,7 @@ void AtlasMgr::OnCreatureDeathHook(Creature* creature)
                     }
                 }
 
-                LOG_DEBUG("module", "Atlas: Creature {} (entry {}) death handled via hook "
+                LOG_DEBUG("module.atlas", "Atlas: Creature {} (entry {}) death handled via hook "
                     "(session {}, boss={}).  Loot deferred to OnUnitDeath.",
                     creature->GetGUID().ToString(), creature->GetEntry(),
                     sid, sc.IsBoss);
@@ -848,7 +847,7 @@ void AtlasMgr::EndSession(uint32 sessionId, bool success)
 
         if (roguelikeRunId != 0)
         {
-            LOG_INFO("module", "Atlas: EndSession {} — roguelike run {}, delegating to RoguelikeMgr.",
+            LOG_INFO("module.atlas", "Atlas: EndSession {} — roguelike run {}, delegating to RoguelikeMgr.",
                 sessionId, roguelikeRunId);
 
             // Persist stats while session is still alive
@@ -884,7 +883,7 @@ void AtlasMgr::EndSession(uint32 sessionId, bool success)
 
     Session& s = it->second;
 
-    LOG_INFO("module", "Atlas: EndSession {} — success={}, state={}, players={}",
+    LOG_INFO("module.atlas", "Atlas: EndSession {} — success={}, state={}, players={}",
         sessionId, success, static_cast<int>(s.State), s.Players.size());
 
     bool const mapRun = s.IsMapRun;
@@ -973,7 +972,7 @@ void AtlasMgr::CleanupRoguelikeSession(uint32 sessionId, bool success)
     _activeSessions.erase(it);
     g_dmActiveSessionCount.store(static_cast<uint32>(_activeSessions.size()), std::memory_order_relaxed);
 
-    LOG_DEBUG("module", "Atlas: Roguelike session {} cleaned up (success={}).",
+    LOG_DEBUG("module.atlas", "Atlas: Roguelike session {} cleaned up (success={}).",
         sessionId, success);
 }
 
@@ -1201,7 +1200,7 @@ void AtlasMgr::Update(uint32 diff)
 
                                 PopulateDungeon(&session, inst);
 
-                                LOG_INFO("module", "Atlas: Session {} — populated (map {}, mobs={}, bosses={})",
+                                LOG_INFO("module.atlas", "Atlas: Session {} — populated (map {}, mobs={}, bosses={})",
                                     session.SessionId, session.MapId,
                                     session.TotalMobs, session.TotalBosses);
 
@@ -1304,7 +1303,7 @@ void AtlasMgr::Update(uint32 diff)
                                     continue;
 
                                 // Promote to boss creature
-                                LOG_INFO("module", "Atlas: Phase creature detected! '{}' (entry {}) "
+                                LOG_INFO("module.atlas", "Atlas: Phase creature detected! '{}' (entry {}) "
                                     "spawned {:.1f} yds from boss death location — promoting to boss",
                                     nc->GetName(), nc->GetEntry(), dist);
 
@@ -1347,7 +1346,7 @@ void AtlasMgr::Update(uint32 diff)
                             for (auto& pd : session.Players)
                                 ++pd.BossesKilled;
 
-                            LOG_INFO("module", "Atlas: Boss kill confirmed (entry {}) — progress: {}/{}",
+                            LOG_INFO("module.atlas", "Atlas: Boss kill confirmed (entry {}) — progress: {}/{}",
                                 ppc.OrigEntry, session.BossesKilled, session.TotalBosses);
                             HandleBossDeath(&session);
 
@@ -1508,7 +1507,7 @@ void AtlasMgr::Update(uint32 diff)
                         reason = "Left unwatched, the echo drifts away.";
                     if (!reason.empty())
                     {
-                        LOG_INFO("module", "Atlas: Map run {} lost — {} (rifts left {}).", sid, reason,
+                        LOG_INFO("module.atlas", "Atlas: Map run {} lost — {} (rifts left {}).", sid, reason,
                             session.PortalsLeft);
                         for (auto const& pd : session.Players)
                             if (Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid))
@@ -1595,7 +1594,7 @@ void AtlasMgr::Update(uint32 diff)
                 }
                 if (!anyone)
                 {
-                    LOG_INFO("module", "Atlas: Session {} abandoned — no players on map {} after grace period",
+                    LOG_INFO("module.atlas", "Atlas: Session {} abandoned — no players on map {} after grace period",
                         sid, session.MapId);
                     session.State = SessionState::Abandoned;
                     toEnd.emplace_back(sid, false);

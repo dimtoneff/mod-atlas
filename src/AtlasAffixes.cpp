@@ -59,13 +59,13 @@ void AffixMgr::Load()
 
             if (d.Handler == AffixHandler::Unknown)
             {
-                LOG_ERROR("module", "Atlas: affix {} ({}) has an unknown handler '{}'; it will never roll.",
+                LOG_ERROR("module.atlas", "Atlas: affix {} ({}) has an unknown handler '{}'; it will never roll.",
                     d.Id, d.Code, f[4].Get<std::string>());
                 continue;
             }
             if (d.SpellId && !sSpellMgr->GetSpellInfo(d.SpellId))
             {
-                LOG_ERROR("module", "Atlas: affix {} ({}) uses spell {}, which doesn't exist; it will never roll.",
+                LOG_ERROR("module.atlas", "Atlas: affix {} ({}) uses spell {}, which doesn't exist; it will never roll.",
                     d.Id, d.Code, d.SpellId);
                 continue;
             }
@@ -73,7 +73,7 @@ void AffixMgr::Load()
         } while (result->NextRow());
     }
     else
-        LOG_ERROR("module", "Atlas: table atlas_affix is empty or missing (module SQL not applied?): no affixes.");
+        LOG_ERROR("module.atlas", "Atlas: table atlas_affix is empty or missing (module SQL not applied?): no affixes.");
 
     // Affix visibility (PLAN 1.6): visual-only marker auras per affix.
     uint32 markers = 0;
@@ -86,7 +86,7 @@ void AffixMgr::Load()
             uint32 const spellId = f[1].Get<uint32>();
             if (!sSpellMgr->GetSpellInfo(spellId))
             {
-                LOG_ERROR("module", "Atlas: affix {} marker spell {} doesn't exist; no marker.", affixId, spellId);
+                LOG_ERROR("module.atlas", "Atlas: affix {} marker spell {} doesn't exist; no marker.", affixId, spellId);
                 continue;
             }
             for (AffixDefinition& d : *defs)
@@ -112,7 +112,7 @@ void AffixMgr::Load()
     _defs = std::move(defs);
     _spellIds = std::move(spells);
     _playerAuraSpells = std::move(playerAuras);
-    LOG_INFO("module", "Atlas: {} affixes loaded ({} with a marker).", _defs->size(), markers);
+    LOG_INFO("module.atlas", "Atlas: {} affixes loaded ({} with a marker).", _defs->size(), markers);
 }
 
 std::shared_ptr<std::vector<AffixDefinition> const> AffixMgr::Definitions() const
