@@ -7,7 +7,7 @@
 -- ScreenEffect rows exist only in the client patch. Reserved spell IDs 90400-90449. Uninstall:
 -- data/sql/uninstall/atlas_fogs_uninstall.sql.
 
-DELETE FROM `spell_dbc` WHERE `ID` BETWEEN 90400 AND 90449;
+DELETE FROM `spell_dbc` WHERE `ID` BETWEEN 90400 AND 90449 AND `Name_Lang_enUS` IN ('Timeways Mist', 'Wildwood Mist', 'Dragonsmoke', 'Fel Haze', 'Stormhaze', 'Giantsbreath', 'Battle Smoke', 'Forge Smog', 'Shattered Mist', 'Rime of the Scourge', 'Plague Ash', 'Plague Pall', 'The Overrun', 'Blizzard-swept', 'Plague-cloud');
 INSERT INTO `spell_dbc`
 (`ID`,`Category`,`DispelType`,`Mechanic`,`Attributes`,`AttributesEx`,`AttributesEx2`,`AttributesEx3`,`AttributesEx4`,
     `AttributesEx5`,`AttributesEx6`,`AttributesEx7`,`ShapeshiftMask`,`unk_320_2`,`ShapeshiftExclude`,`unk_320_3`,

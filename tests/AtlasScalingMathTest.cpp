@@ -1,6 +1,7 @@
 #include "AtlasScalingMath.h"
 
 #include <gtest/gtest.h>
+#include <limits>
 
 using namespace Atlas;
 
@@ -69,4 +70,14 @@ TEST(AtlasScalingMathTest, ClampScale)
     EXPECT_FLOAT_EQ(ClampScale(50.0f, 0.05f, 20.0f), 20.0f);
     EXPECT_FLOAT_EQ(ClampScale(0.0f, 0.05f, 20.0f), 0.05f);
     EXPECT_FLOAT_EQ(ClampScale(std::nanf(""), 0.05f, 20.0f), 1.0f);
+}
+
+TEST(AtlasScalingMathTest, ClampToU32HandlesNonFiniteAndRange)
+{
+    uint32 constexpr hi = std::numeric_limits<uint32>::max();
+    EXPECT_EQ(ClampToU32(std::nan(""), 7u), 7u);
+    EXPECT_EQ(ClampToU32(std::numeric_limits<double>::infinity(), 0u), hi);
+    EXPECT_EQ(ClampToU32(-5.0, 0u), 0u);
+    EXPECT_EQ(ClampToU32(42.9, 1u), 42u);
+    EXPECT_EQ(ClampToU32(42.9, 1u, 10u), 10u);
 }

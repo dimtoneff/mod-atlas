@@ -63,13 +63,16 @@ public:
     // Session lifecycle
     // seed 0 = the leader's pending GM seed if any, else a fresh one.
     Session*  CreateSession(Player* leader, uint32 difficultyId, uint32 themeId, uint32 mapId, bool scaleToParty = true,
-                            uint64 seed = 0);
+                            uint64 seed = 0, std::vector<Player*> const* members = nullptr);
     Session*  GetSession(uint32 sessionId);
     Session*  GetSessionByInstance(uint32 instanceId);
     Session*  GetSessionByPlayer(ObjectGuid playerGuid);
     void      EndSession(uint32 sessionId, bool success);
     void      AbandonSession(uint32 sessionId);
     void      CleanupRoguelikeSession(uint32 sessionId, bool success);
+    static bool IsOnSessionMap(Session const& session, Map const* map);
+    static bool IsPlayerOnSessionMap(Session const& session, Player const* player);
+    bool      BindSessionInstance(uint32 sessionId, uint32 mapId, uint32 instanceId);
 
     // Session ops
     bool StartDungeon(Session* session);
@@ -289,7 +292,7 @@ public:
     void        LoadMapItems();
     // A sigil's data; one without a row (lost to a crash) gets a plain echo
     // from its entry and guid.
-    MapItemData GetMapItemData(Item const* item) const;
+    MapItemData GetMapItemData(Item const* item);
     static std::vector<Item*> FindMapItems(Player* player);
     MapItemData RollMapItem(uint8 tier, MapRarity rarity, RunRng& rng) const;
     // Queued like every reward (DeliverPendingRewards).
@@ -466,6 +469,7 @@ private:
     void      SummonPendingBosses(Session& session, Map* map);
     void LoadLeaderboard();
     void CleanupSession(Session& session);
+    bool BindSessionInstanceLocked(Session& session, uint32 mapId, uint32 instanceId);
 
     // Run records (AtlasRecords.cpp): atlas_run_active while a run uses an
     // instance, atlas_run_log once it ends (BACKLOG R4).
@@ -493,6 +497,7 @@ private:
     std::map<uint32, std::vector<CreaturePoolEntry>> _dungeonBossPool;
 
     std::unordered_map<uint32, std::vector<ObjectGuid>> _instanceCreatureGuids;
+    std::mutex _instanceCreatureGuidsMutex;
 
     struct OwnedCreature
     {

@@ -28,7 +28,7 @@ public:
         if (!session || !session->IsActive())
             return;
 
-        if (player->GetMapId() != session->MapId)
+        if (!AtlasMgr::IsPlayerOnSessionMap(*session, player))
             return;
 
         sAtlasMgr->HandlePlayerDeath(player, session);
@@ -39,7 +39,7 @@ public:
         if (!player)
             return;
         Session* session = sAtlasMgr->GetSessionByPlayer(player->GetGUID());
-        if (!session || player->GetMapId() != session->MapId)
+        if (!session || !AtlasMgr::IsPlayerOnSessionMap(*session, player))
             sAtlasMgr->ClearFogs(player);
     }
 

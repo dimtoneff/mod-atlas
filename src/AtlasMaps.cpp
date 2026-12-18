@@ -23,6 +23,7 @@
 #include "Item.h"
 #include "Log.h"
 #include "Map.h"
+#include "RoguelikeMgr.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "QueryResult.h"
@@ -168,7 +169,7 @@ void AtlasMgr::ForgetMapItem(uint32 itemGuid)
     CharacterDatabase.Execute("DELETE FROM atlas_map_item WHERE item_guid = {}", itemGuid);
 }
 
-MapItemData AtlasMgr::GetMapItemData(Item const* item) const
+MapItemData AtlasMgr::GetMapItemData(Item const* item)
 {
     MapItemData data;
     if (!item)
@@ -186,10 +187,14 @@ MapItemData AtlasMgr::GetMapItemData(Item const* item) const
     DecodeMapItemEntry(item->GetEntry(), data.Tier, data.Rarity);
     RunRng rng(uint64(guid) * 0x9E3779B97F4A7C15ULL + 1);
     data.ItemGuid  = guid;
+    data.OwnerGuid = item->GetOwnerGUID().GetCounter();
     data.SourceMap = PickMapSource(data.Tier, rng);
     auto const& themes = sAtlasConfig->GetThemes();
     data.ThemeId   = themes.empty() ? 0 : themes.front().Id;
     data.Seed      = rng.Next() | 1;
+    PersistMapItem(data);
+    LOG_WARN("module", "Atlas: sigil {} (entry {}) had no atlas_map_item row; persisted recovered echo.",
+        guid, item->GetEntry());
     return data;
 }
 
@@ -337,6 +342,11 @@ bool AtlasMgr::OpenMapRun(Player* player, GameObject* lens, ObjectGuid itemGuid,
             error = Acore::StringFormat("{} already walks an echo; mend it or close it first.", member->GetName());
             return false;
         }
+        if (sRoguelikeMgr->IsPlayerInRun(member->GetGUID()))
+        {
+            error = Acore::StringFormat("{} is already bound to the Endless Timeways.", member->GetName());
+            return false;
+        }
     }
     if (Player* capped = FindAtInstanceCap(party))
     {
@@ -352,6 +362,11 @@ bool AtlasMgr::OpenMapRun(Player* player, GameObject* lens, ObjectGuid itemGuid,
     }
 
     MapItemData data = GetMapItemData(item);
+    if (data.OwnerGuid != 0 && data.OwnerGuid != player->GetGUID().GetCounter())
+    {
+        error = "This sigil belongs to another seeker.";
+        return false;
+    }
     DungeonInfo const* dg = sAtlasConfig->GetDungeon(data.SourceMap);
     if (!dg || !CanPartyEnter(party, data.SourceMap))
     {
@@ -408,9 +423,16 @@ bool AtlasMgr::OpenMapRun(Player* player, GameObject* lens, ObjectGuid itemGuid,
         return false;
     }
 
-    // The sigil is spent.
-    uint32 const itemLow = item->GetGUID().GetCounter();
-    player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
+    // The sigil is spent; re-resolve it in case the session open moved the bag.
+    Item* live = player->GetItemByGuid(itemGuid);
+    if (!live || !IsMapItemEntry(live->GetEntry()))
+    {
+        AbandonSession(sessionId);
+        error = "The sigil is no longer with you.";
+        return false;
+    }
+    uint32 const itemLow = live->GetGUID().GetCounter();
+    player->DestroyItem(live->GetBagSlot(), live->GetSlot(), true);
     ForgetMapItem(itemLow);
 
     GameObject* rift = SummonRift(lens, sessionId);
@@ -827,7 +849,7 @@ void AtlasMgr::RollPackSigils(Session& session)
         for (PlayerSessionData const& pd : session.Players)
         {
             Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
-            if (!p || !IsRealPlayer(p) || p->GetMapId() != session.MapId || !RollPer100k(chance, rng))
+            if (!p || !IsRealPlayer(p) || !IsPlayerOnSessionMap(session, p) || !RollPer100k(chance, rng))
                 continue;
             uint8 const tier = RollSigilTier(static_cast<uint8>(session.Tier), rules.TierShift, rng);
             GiveMapItem(p, RollMapItem(tier, RollMapRarity(weights, rng), rng));

@@ -327,6 +327,7 @@ void AtlasMgr::LogRun(Session const& session, bool success)
     if (session.RoguelikeRunId)
         sRoguelikeMgr->GetRunLogInfo(session.RoguelikeRunId, depth, endlessSeed, affixIds);
     affixIds = sAtlasAffixes->Codes(session.Affixes);
+    CharacterDatabase.EscapeString(affixIds);
 
     CharacterDatabase.Execute(
         "INSERT INTO atlas_run_log (kind, endless_run_id, depth, endless_seed, seed, map_id, difficulty_id, "

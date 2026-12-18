@@ -167,7 +167,7 @@ public:
         if (what.empty())
         {
             Session* s = sAtlasMgr->GetSessionByPlayer(player->GetGUID());
-            if (!s || player->GetMapId() != s->MapId)
+            if (!s || !AtlasMgr::IsPlayerOnSessionMap(*s, player))
             {
                 h->SendSysMessage("Usage: .atlas fog list | off | <id> (without one: your run's fog, inside a run)");
                 return true;

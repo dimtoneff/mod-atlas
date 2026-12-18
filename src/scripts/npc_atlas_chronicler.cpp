@@ -122,14 +122,6 @@ public:
             return true;
         }
 
-        if (sAtlasMgr->GetSessionByPlayer(player->GetGUID()))
-        {
-            LOG_INFO("module", "Atlas: NPC blocked {} — still in active session", player->GetName());
-            chat.PSendSysMessage("{} You are already walking an echo.", CHAT_PREFIX);
-            player->PlayerTalkClass->SendCloseGossip();
-            return true;
-        }
-
         if (sRoguelikeMgr->IsPlayerInRun(player->GetGUID()))
         {
             player->PlayerTalkClass->ClearMenus();
@@ -147,6 +139,14 @@ public:
                 GOSSIP_SENDER_MAIN, GOSSIP_ACTION_CANCEL);
 
             SendGossipMenuFor(player, NPC_TEXT_GREETING, creature->GetGUID());
+            return true;
+        }
+
+        if (sAtlasMgr->GetSessionByPlayer(player->GetGUID()))
+        {
+            LOG_INFO("module", "Atlas: NPC blocked {} — still in active session", player->GetName());
+            chat.PSendSysMessage("{} You are already walking an echo.", CHAT_PREFIX);
+            player->PlayerTalkClass->SendCloseGossip();
             return true;
         }
 
@@ -846,6 +846,21 @@ private:
 
         // An echo is a new instance: refuse up front rather than at the door.
         std::vector<Player*> const party = AtlasMgr::GatherParty(player);
+        for (Player* member : party)
+        {
+            if (sAtlasMgr->GetSessionByPlayer(member->GetGUID()))
+            {
+                chat.PSendSysMessage("{} {} already walks an echo; mend it or close it first.",
+                    CHAT_PREFIX, member->GetName());
+                return;
+            }
+            if (sRoguelikeMgr->IsPlayerInRun(member->GetGUID()))
+            {
+                chat.PSendSysMessage("{} {} is already bound to the Endless Timeways.",
+                    CHAT_PREFIX, member->GetName());
+                return;
+            }
+        }
         if (Player* capped = AtlasMgr::FindAtInstanceCap(party))
         {
             chat.SendSysMessage(AtlasMgr::InstanceCapNotice(capped));

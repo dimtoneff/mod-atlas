@@ -141,6 +141,7 @@ struct Session
     uint32  InstanceId      = 0;
     bool    ScaleToParty    = true;
     uint32  RoguelikeRunId  = 0;  // 0 = standalone, >0 = roguelike
+    bool    RoguelikeWipePending = false;
 
     // Seed of the run's layout choices (creatures, elites, rare, boss), logged
     // with the run so it can be replayed (DESIGN C8). Rng draws from it.

@@ -44,9 +44,33 @@
 #include <cmath>
 #include <atomic>
 #include "AtlasInternal.h"
+#include "AtlasScalingMath.h"
 
 namespace Atlas
 {
+
+namespace
+{
+// Core's Loot::AddItem only bumps unlootedCount when the looter can see the
+// item; generated loot belongs to the session party, so count it explicitly.
+void AddGeneratedLoot(Loot& loot, uint32 entry)
+{
+    LootStoreItem const storeItem(entry, 0, 100.0f, false, 1, 0, 1, 1);
+    uint32 const beforeCount = loot.unlootedCount;
+    std::size_t const beforeItems = loot.items.size();
+    loot.AddItem(storeItem);
+    uint32 expected = 0;
+    for (std::size_t i = beforeItems; i < loot.items.size(); ++i)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(loot.items[i].itemid);
+        if (proto && !proto->HasFlag(ITEM_FLAG_MULTI_DROP))
+            ++expected;
+    }
+    uint32 const minimum = std::min<uint32>(255u, beforeCount + expected);
+    if (loot.unlootedCount < minimum)
+        loot.unlootedCount = static_cast<uint8>(minimum);
+}
+} // namespace
 
 // Cache equippable reward items (green/blue/purple)
 void AtlasMgr::LoadRewardItems()
@@ -268,7 +292,7 @@ void AtlasMgr::GiveRunReward(Session const& session, Player* player)
     uint32 baseGold  = AtlasConfig::ScaleGoldForLevel(sAtlasConfig->GetBaseGold(), lvl);
     uint32 mobGold   = session.MobsKilled   * AtlasConfig::ScaleGoldForLevel(sAtlasConfig->GetGoldPerMob(), lvl);
     uint32 bossGold  = session.BossesKilled * AtlasConfig::ScaleGoldForLevel(sAtlasConfig->GetGoldPerBoss(), lvl);
-    uint32 total     = static_cast<uint32>((baseGold + mobGold + bossGold) * diff->RewardMultiplier);
+    uint32 total     = ClampToU32(double(baseGold + mobGold + bossGold) * double(diff->RewardMultiplier), 0u);
     uint32 perPlayer = total / std::max<uint32>(1, session.Players.size());
 
     uint8 rewardLevel = std::min<uint8>(lvl, 80);
@@ -317,7 +341,7 @@ void AtlasMgr::GiveKillXP(Session* session, bool isBoss, bool isElite)
         if (isBoss)       mult = 10.0f;
         else if (isElite) mult = 2.0f;
 
-        uint32 xp = static_cast<uint32>(baseXP * mult * sAtlasConfig->GetXPMultiplier());
+        uint32 xp = ClampToU32(double(baseXP) * double(mult) * double(sAtlasConfig->GetXPMultiplier()), 0u);
         p->GiveXP(xp, nullptr);
     }
 }
@@ -1003,6 +1027,23 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
     Loot& loot = creature->loot;
     loot.clear();
 
+    Player* looter = creature->GetLootRecipient();
+    if (!looter || !looter->IsInWorld() || looter->GetMap() != creature->GetMap())
+    {
+        looter = nullptr;
+        for (auto const& pd : session->Players)
+            if (Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid))
+                if (p->IsInWorld() && p->GetMap() == creature->GetMap())
+                {
+                    looter = p;
+                    break;
+                }
+    }
+    Group* group = looter ? looter->GetGroup() : nullptr;
+    creature->SetLootRecipient(looter, true);
+    loot.lootOwnerGUID = looter ? looter->GetGUID() : ObjectGuid::Empty;
+    loot.loot_type = LOOT_CORPSE;
+
     uint8 level = session->EffectiveLevel;
 
     // Pick a random party member's class for loot filtering
@@ -1046,8 +1087,7 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
             return false;
         }
 
-        LootStoreItem storeItem(entry, 0, 100.0f, false, 1, 0, 1, 1);
-        loot.AddItem(storeItem);
+        AddGeneratedLoot(loot, entry);
         ++itemsAdded;
         LOG_DEBUG("module", "Atlas: Added loot item {} (quality {}-{}) to {} (boss={})",
             entry, minQ, maxQ, creature->GetName(), isBoss);
@@ -1068,8 +1108,7 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
         uint32 const entry = SelectTierItem(tier, epicShare, forClass);
         if (!entry)
             return false;
-        LootStoreItem storeItem(entry, 0, 100.0f, false, 1, 0, 1, 1);
-        loot.AddItem(storeItem);
+        AddGeneratedLoot(loot, entry);
         ++itemsAdded;
         return true;
     };
@@ -1152,20 +1191,6 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
     // --- Group Loot Support (Need/Greed) ---
     // If the killing player is in a group with Group Loot or Need Before Greed,
     // trigger the group's loot distribution system for qualifying items.
-    loot.loot_type = LOOT_CORPSE;
-    Player* looter = nullptr;
-    Group*  group  = nullptr;
-    for (auto const& pd : session->Players)
-    {
-        Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
-        if (p && p->IsInWorld() && p->GetGroup())
-        {
-            looter = p;
-            group  = p->GetGroup();
-            break;
-        }
-    }
-
     if (group && looter)
     {
         // Set both individual and group loot recipient so the group's loot
@@ -1190,7 +1215,7 @@ void AtlasMgr::FillCreatureLoot(Creature* creature, Session* session, bool isBos
         for (auto const& pd : session->Players)
         {
             Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
-            if (p && p->IsInWorld() && p->GetMapId() == session->MapId)
+            if (p && p->IsInWorld() && IsPlayerOnSessionMap(*session, p))
                 creature->SendUpdateToPlayer(p);
         }
 

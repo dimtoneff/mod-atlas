@@ -151,13 +151,71 @@ uint8 AtlasMgr::ComputeEffectiveLevel(Player* leader) const
 
 Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
                                           uint32 themeId, uint32 mapId,
-                                          bool scaleToParty, uint64 seed)
+                                          bool scaleToParty, uint64 seed,
+                                          std::vector<Player*> const* members)
 {
+    if (!leader)
+        return nullptr;
+
     DifficultyTier const* diff  = sAtlasConfig->GetDifficulty(difficultyId);
     Theme const*          theme = sAtlasConfig->GetTheme(themeId);
     DungeonInfo const*    dg    = sAtlasConfig->GetDungeon(mapId);
     if (!diff || !theme || !dg)
         return nullptr;
+
+    std::vector<Player*> roster;
+    if (members)
+    {
+        bool leaderPresent = false;
+        for (Player* p : *members)
+        {
+            if (!p)
+                return nullptr;
+            if (p->GetGUID() == leader->GetGUID())
+                leaderPresent = true;
+            roster.push_back(p);
+        }
+        if (!leaderPresent)
+            return nullptr;
+    }
+    else
+    {
+        roster.push_back(leader);
+        if (Group* g = leader->GetGroup())
+        {
+            for (GroupReference* ref = g->GetFirstMember(); ref; ref = ref->next())
+            {
+                Player* m = ref->GetSource();
+                if (m && m != leader && m->IsInWorld())
+                    roster.push_back(m);
+            }
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(_sessionMutex);
+
+    // Check capacity under the lock to avoid race conditions
+    if (!CanCreateNewSession())
+        return nullptr;
+
+    for (std::size_t i = 0; i < roster.size(); ++i)
+    {
+        if (_playerToSession.find(roster[i]->GetGUID()) != _playerToSession.end())
+        {
+            LOG_WARN("module", "Atlas: CreateSession rejected player {} already in a session",
+                roster[i]->GetGUID().GetCounter());
+            return nullptr;
+        }
+        for (std::size_t j = 0; j < i; ++j)
+        {
+            if (roster[j]->GetGUID() == roster[i]->GetGUID())
+            {
+                LOG_WARN("module", "Atlas: CreateSession rejected duplicate player {}",
+                    roster[i]->GetGUID().GetCounter());
+                return nullptr;
+            }
+        }
+    }
 
     if (!seed)
         seed = TakePendingSeed(leader->GetGUID());
@@ -167,12 +225,6 @@ Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
     // GM-forced affixes (`.atlas affix next`); echoes roll none of their own.
     // Endless floors get theirs from RoguelikeMgr after this.
     std::vector<ActiveAffix> forced = sAtlasAffixes->TakePending(leader->GetGUID());
-
-    std::lock_guard<std::mutex> lock(_sessionMutex);
-
-    // Check capacity under the lock to avoid race conditions
-    if (!CanCreateNewSession())
-        return nullptr;
 
     Session s;
     s.SessionId    = _nextSessionId++;
@@ -195,7 +247,22 @@ Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
     {
         // Scale to party: creatures match the player/group level,
         // clamped to the difficulty tier's range.
-        s.EffectiveLevel = ComputeEffectiveLevel(leader);
+        if (members)
+        {
+            uint32 totalLevel = 0;
+            uint32 count = 0;
+            for (Player* p : roster)
+                if (p->IsInWorld())
+                {
+                    totalLevel += p->GetLevel();
+                    ++count;
+                }
+            s.EffectiveLevel = count > 0
+                ? static_cast<uint8>(totalLevel / count)
+                : leader->GetLevel();
+        }
+        else
+            s.EffectiveLevel = ComputeEffectiveLevel(leader);
 
         uint8 band = sAtlasConfig->GetLevelBand();
         s.LevelBandMin = (s.EffectiveLevel > band) ? (s.EffectiveLevel - band) : 1;
@@ -218,28 +285,14 @@ Session* AtlasMgr::CreateSession(Player* leader, uint32 difficultyId,
     if (s.LevelBandMin > s.LevelBandMax)
         s.LevelBandMin = s.LevelBandMax;
 
-    PlayerSessionData ld;
-    ld.PlayerGuid  = leader->GetGUID();
-    ld.ReturnMapId = leader->GetMapId();
-    ld.ReturnPosition = { leader->GetPositionX(), leader->GetPositionY(),
-                          leader->GetPositionZ(), leader->GetOrientation() };
-    s.Players.push_back(ld);
-
-    if (Group* g = leader->GetGroup())
+    for (Player* p : roster)
     {
-        for (GroupReference* ref = g->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* m = ref->GetSource();
-            if (m && m != leader && m->IsInWorld())
-            {
-                PlayerSessionData md;
-                md.PlayerGuid  = m->GetGUID();
-                md.ReturnMapId = m->GetMapId();
-                md.ReturnPosition = { m->GetPositionX(), m->GetPositionY(),
-                                      m->GetPositionZ(), m->GetOrientation() };
-                s.Players.push_back(md);
-            }
-        }
+        PlayerSessionData pd;
+        pd.PlayerGuid  = p->GetGUID();
+        pd.ReturnMapId = p->GetMapId();
+        pd.ReturnPosition = { p->GetPositionX(), p->GetPositionY(),
+                              p->GetPositionZ(), p->GetOrientation() };
+        s.Players.push_back(pd);
     }
 
     _activeSessions[s.SessionId] = s;
@@ -283,6 +336,42 @@ Session* AtlasMgr::GetSessionByPlayer(ObjectGuid guid)
         return sit != _activeSessions.end() ? &sit->second : nullptr;
     }
     return nullptr;
+}
+
+bool AtlasMgr::IsOnSessionMap(Session const& session, Map const* map)
+{
+    if (!map || map->GetId() != session.MapId)
+        return false;
+    return session.InstanceId == 0 || map->GetInstanceId() == session.InstanceId;
+}
+
+bool AtlasMgr::IsPlayerOnSessionMap(Session const& session, Player const* player)
+{
+    if (!player || !player->IsInWorld())
+        return false;
+    return IsOnSessionMap(session, player->GetMap());
+}
+
+bool AtlasMgr::BindSessionInstanceLocked(Session& session, uint32 mapId, uint32 instanceId)
+{
+    if (session.MapId != mapId || instanceId == 0
+        || (session.InstanceId != 0 && session.InstanceId != instanceId))
+        return false;
+    auto it = _instanceToSession.find(instanceId);
+    if (it != _instanceToSession.end() && it->second != session.SessionId)
+        return false;
+    session.InstanceId = instanceId;
+    _instanceToSession[instanceId] = session.SessionId;
+    return true;
+}
+
+bool AtlasMgr::BindSessionInstance(uint32 sessionId, uint32 mapId, uint32 instanceId)
+{
+    std::lock_guard<std::mutex> lock(_sessionMutex);
+    auto it = _activeSessions.find(sessionId);
+    if (it == _activeSessions.end())
+        return false;
+    return BindSessionInstanceLocked(it->second, mapId, instanceId);
 }
 
 // StartDungeon / TeleportPartyIn / TeleportPartyOut
@@ -500,7 +589,7 @@ void AtlasMgr::TeleportPartyOut(Session* session)
         Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
         if (!p || !p->IsInWorld()) continue;
         // A map run's members may already be back at the Lens.
-        if (session->IsMapRun && p->GetMapId() != session->MapId) continue;
+        if (session->IsMapRun && !IsPlayerOnSessionMap(*session, p)) continue;
         p->RemoveFlag(PLAYER_FIELD_BYTES, PLAYER_FIELD_BYTE_NO_RELEASE_WINDOW);
         if (!p->IsAlive()) { p->ResurrectPlayer(1.0f); p->SpawnCorpseBones(); }
         p->TeleportTo(pd.ReturnMapId, pd.ReturnPosition.GetPositionX(),
@@ -513,6 +602,8 @@ void AtlasMgr::TeleportPartyOut(Session* session)
 void AtlasMgr::HandleCreatureDeath(Creature* creature, Session* session)
 {
     if (!creature || !session || !session->IsActive())
+        return;
+    if (!IsOnSessionMap(*session, creature->GetMap()))
         return;
 
     LOG_DEBUG("module", "Atlas: HandleCreatureDeath called for {} (GUID: {}) in session {}",
@@ -600,7 +691,7 @@ void AtlasMgr::OnCreatureDeathHook(Creature* creature)
     {
         if (!session.IsActive())
             continue;
-        if (creature->GetMapId() != session.MapId)
+        if (!IsOnSessionMap(session, creature->GetMap()))
             continue;
 
         for (auto& sc : session.SpawnedCreatures)
@@ -670,6 +761,7 @@ void AtlasMgr::OnCreatureDeathHook(Creature* creature)
 void AtlasMgr::HandlePlayerDeath(Player* player, Session* session)
 {
     if (!player || !session) return;
+    if (!IsPlayerOnSessionMap(*session, player)) return;
 
     if (PlayerSessionData* pd = session->GetPlayerData(player->GetGUID()))
         ++pd->Deaths;
@@ -686,7 +778,7 @@ void AtlasMgr::HandlePlayerDeath(Player* player, Session* session)
         wiped = true;
         for (auto const& psd : session->Players)
             if (Player* p = ObjectAccessor::FindPlayer(psd.PlayerGuid))
-                if (p->IsAlive() && p->GetMapId() == session->MapId)
+                if (p->IsAlive() && IsPlayerOnSessionMap(*session, p))
                     wiped = false;
     }
 
@@ -698,7 +790,7 @@ void AtlasMgr::HandlePlayerDeath(Player* player, Session* session)
             "to its entrance at the cost of a rift: |cFFFFFFFF{}|r left.", CHAT_PREFIX, session->PortalsLeft);
         for (auto const& psd : session->Players)
             if (Player* p = ObjectAccessor::FindPlayer(psd.PlayerGuid))
-                if (p->GetSession() && p->GetMapId() == session->MapId)
+                if (p->GetSession() && IsPlayerOnSessionMap(*session, p))
                     ChatHandler(p->GetSession()).SendSysMessage(text);
         return;
     }
@@ -707,12 +799,12 @@ void AtlasMgr::HandlePlayerDeath(Player* player, Session* session)
     {
         ++session->Wipes;
 
-        // --- Roguelike: delegate wipe handling to RoguelikeMgr ---
+        // --- Roguelike: hand the wipe to RoguelikeMgr on the world thread ---
         if (session->RoguelikeRunId != 0)
         {
             session->State   = SessionState::Failed;
             session->EndTime = GameTime::GetGameTime().count();
-            sRoguelikeMgr->OnPartyWipe(session->RoguelikeRunId);
+            session->RoguelikeWipePending = true;
             return;
         }
 
@@ -768,6 +860,7 @@ void AtlasMgr::EndSession(uint32 sessionId, bool success)
 
             // Clean up mappings
             uint32 savedInstanceId = s.InstanceId;
+            CleanupSession(s);
             if (savedInstanceId != 0)
                 _instanceToSession.erase(savedInstanceId);
             for (auto const& pd : s.Players)
@@ -839,17 +932,6 @@ void AtlasMgr::EndSession(uint32 sessionId, bool success)
         for (auto const& pd : s.Players)
             SetCooldown(pd.PlayerGuid);
 
-    if (savedInstanceId)   // rifts, caches, a master still to come
-    {
-        std::lock_guard<std::mutex> spawnLock(_mapSpawnMutex);
-        auto sit = _mapSpawns.find(savedInstanceId);
-        if (sit != _mapSpawns.end())
-        {
-            _mapSpawnCount.fetch_sub(static_cast<uint32>(sit->second.size()), std::memory_order_relaxed);
-            _mapSpawns.erase(sit);
-        }
-    }
-
     if (savedInstanceId != 0)
         _instanceToSession.erase(savedInstanceId);
     for (auto const& pd : s.Players)
@@ -880,6 +962,7 @@ void AtlasMgr::CleanupRoguelikeSession(uint32 sessionId, bool success)
     ReleaseRunInstanceBinds(s);
 
     uint32 savedInstanceId = s.InstanceId;
+    CleanupSession(s);
 
     // Clean up mappings (no teleport/cooldowns for roguelike)
     if (savedInstanceId != 0)
@@ -903,12 +986,29 @@ void AtlasMgr::RemoveSessionAffixAuras(Session const& s)
 
 void AtlasMgr::CleanupSession(Session& s)
 {
-    // Release level ownership before the instance id is cleared, otherwise the
-    // map grows for the lifetime of the process.
-    if (s.InstanceId)
+    while (s.InstanceId != 0)
+    {
+        // Release level ownership before the instance id is cleared, otherwise the
+        // map grows for the lifetime of the process.
         ForgetOwnedCreaturesForInstance(s.InstanceId);
 
-    s.InstanceId = 0;
+        {
+            std::lock_guard<std::mutex> spawnLock(_mapSpawnMutex);
+            auto sit = _mapSpawns.find(s.InstanceId);
+            if (sit != _mapSpawns.end())
+            {
+                _mapSpawnCount.fetch_sub(static_cast<uint32>(sit->second.size()), std::memory_order_relaxed);
+                _mapSpawns.erase(sit);
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(_instanceCreatureGuidsMutex);
+            _instanceCreatureGuids.erase(s.InstanceId);
+        }
+
+        s.InstanceId = 0;
+    }
 }
 
 // GM replay seeds
@@ -1057,6 +1157,7 @@ void AtlasMgr::Update(uint32 diff)
 
     std::vector<std::pair<uint32, bool>> toEnd;
     std::vector<std::pair<uint32, uint32>> roguelikeCompleted; // {runId, sessionId}
+    std::vector<uint32> roguelikeWipes;
     std::vector<GroundRequest> groundRequests;                 // cast after the lock
 
     {
@@ -1071,7 +1172,7 @@ void AtlasMgr::Update(uint32 diff)
                 for (auto const& pd : session.Players)
                 {
                     Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
-                    if (p && p->GetMapId() == session.MapId) { ref = p; break; }
+                    if (IsPlayerOnSessionMap(session, p)) { ref = p; break; }
                 }
 
                 if (ref)
@@ -1081,14 +1182,7 @@ void AtlasMgr::Update(uint32 diff)
                     {
                         Map* m2 = ref->GetMap();
                         if (m2 && m2->IsDungeon())
-                        {
-                            session.InstanceId = m2->ToInstanceMap()->GetInstanceId();
-                        }
-                    }
-                    if (session.InstanceId != 0 &&
-                        _instanceToSession.find(session.InstanceId) == _instanceToSession.end())
-                    {
-                        _instanceToSession[session.InstanceId] = session.SessionId;
+                            BindSessionInstanceLocked(session, session.MapId, m2->ToInstanceMap()->GetInstanceId());
                     }
 
                     // ---- Populate if not yet done ----
@@ -1098,11 +1192,8 @@ void AtlasMgr::Update(uint32 diff)
                         if (m && m->IsDungeon())
                         {
                             InstanceMap* inst = m->ToInstanceMap();
-                            if (inst)
+                            if (inst && BindSessionInstanceLocked(session, session.MapId, inst->GetInstanceId()))
                             {
-                                session.InstanceId = inst->GetInstanceId();
-                                _instanceToSession[session.InstanceId] = session.SessionId;
-
                                 for (auto const& pd2 : session.Players)
                                     if (Player* p2 = ObjectAccessor::FindPlayer(pd2.PlayerGuid))
                                         ChatHandler(p2->GetSession()).PSendSysMessage(
@@ -1233,8 +1324,10 @@ void AtlasMgr::Update(uint32 diff)
                                 ourGuids.insert(nc->GetGUID());
 
                                 // Track the GUID for cleanup
-                                auto& gl = _instanceCreatureGuids[session.InstanceId];
-                                gl.push_back(nc->GetGUID());
+                                {
+                                    std::lock_guard<std::mutex> lock(_instanceCreatureGuidsMutex);
+                                    _instanceCreatureGuids[session.InstanceId].push_back(nc->GetGUID());
+                                }
 
                                 phaseCreatureFound = true;
 
@@ -1337,7 +1430,7 @@ void AtlasMgr::Update(uint32 diff)
                     for (auto const& pd : session.Players)
                     {
                         Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
-                        if (p && !p->IsAlive() && p->GetMapId() == session.MapId)
+                        if (p && !p->IsAlive() && IsPlayerOnSessionMap(session, p))
                         {
                             p->RemoveFlag(PLAYER_FIELD_BYTES, PLAYER_FIELD_BYTE_NO_RELEASE_WINDOW);
                             p->ResurrectPlayer(1.0f);
@@ -1385,7 +1478,7 @@ void AtlasMgr::Update(uint32 diff)
                 bool anyoneReal = false;
                 for (auto const& pd : session.Players)
                     if (Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid))
-                        if (p->GetMapId() == session.MapId)
+                        if (IsPlayerOnSessionMap(session, p))
                         {
                             anyone = true;
                             anyoneReal = anyoneReal || IsRealPlayer(p);
@@ -1470,9 +1563,16 @@ void AtlasMgr::Update(uint32 diff)
             // ---- Failed cleanup ----
             if (session.State == SessionState::Failed)
             {
-                // Roguelike sessions: wipe is handled by RoguelikeMgr::OnPartyWipe
+                // Roguelike sessions: a wipe is handed to RoguelikeMgr on the world thread
                 if (session.RoguelikeRunId != 0)
+                {
+                    if (session.RoguelikeWipePending)
+                    {
+                        session.RoguelikeWipePending = false;
+                        roguelikeWipes.push_back(session.RoguelikeRunId);
+                    }
                     continue;
+                }
 
                 if (session.EndTime == 0)
                     session.EndTime = GameTime::GetGameTime().count();
@@ -1491,7 +1591,7 @@ void AtlasMgr::Update(uint32 diff)
                 for (auto const& pd : session.Players)
                 {
                     Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid);
-                    if (p && p->GetMapId() == session.MapId) { anyone = true; break; }
+                    if (p && IsPlayerOnSessionMap(session, p)) { anyone = true; break; }
                 }
                 if (!anyone)
                 {
@@ -1508,6 +1608,9 @@ void AtlasMgr::Update(uint32 diff)
 
     for (auto const& [id, ok] : toEnd)
         EndSession(id, ok);
+
+    for (uint32 runId : roguelikeWipes)
+        sRoguelikeMgr->OnPartyWipe(runId);
 
     // Process roguelike completions outside session lock
     for (auto const& [runId, sessId] : roguelikeCompleted)

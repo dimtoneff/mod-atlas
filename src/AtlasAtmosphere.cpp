@@ -114,7 +114,7 @@ bool AtlasMgr::ClearFogs(Player* player, uint32 keep) const
 void AtlasMgr::ApplyRunFog(Player* player, Session const& session)
 {
     if (!player || !sAtlasConfig->IsAtmosphereEnabled() || !sAtlasConfig->IsFogEnabled() || !IsRealPlayer(player)
-        || player->GetMapId() != session.MapId)
+        || !IsPlayerOnSessionMap(session, player))
         return;
     // Only a client with the Atlas patch knows the spell and its screen
     // effect (an unpatched one would skip the aura, but show nothing).
@@ -188,7 +188,7 @@ void AtlasMgr::OnPlayerEnteredRunMap(Player* player)
         return;
 
     Session* session = GetSessionByPlayer(player->GetGUID());
-    if (!session || player->GetMapId() != session->MapId)
+    if (!session || !IsPlayerOnSessionMap(*session, player))
         return;
     SendAtmosphere(player, *session, true);
     PushRunHud(player);
@@ -202,7 +202,7 @@ void AtlasMgr::OnPlayerEnteredRunMap(Player* player)
         if (!p)
             return;
         Session* s = sAtlasMgr->GetSessionByPlayer(guid);
-        if (s && p->GetMapId() == s->MapId)
+        if (s && sAtlasMgr->IsPlayerOnSessionMap(*s, p))
             sAtlasMgr->SendAtmosphere(p, *s);
     }, 3s);
 }
@@ -255,7 +255,7 @@ void AtlasMgr::PushRunHud(Session& session, bool full)
         rows = sAtlasAffixes->DescribeRows(session.Affixes);
     for (PlayerSessionData const& pd : session.Players)
         if (Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid))
-            if (p->GetMapId() == session.MapId)
+            if (IsPlayerOnSessionMap(session, p))
                 Chronicle::SendRun(p, hud, full ? &rows : nullptr);
 }
 
@@ -264,7 +264,7 @@ void AtlasMgr::PushRunHud(Player* player)
     if (!player)
         return;
     Session* s = GetSessionByPlayer(player->GetGUID());
-    if (!s || player->GetMapId() != s->MapId)
+    if (!s || !IsPlayerOnSessionMap(*s, player))
         return;
     std::vector<std::array<std::string, 3>> const rows = sAtlasAffixes->DescribeRows(s->Affixes);
     Chronicle::SendRun(player, BuildRunHud(*s), &rows);

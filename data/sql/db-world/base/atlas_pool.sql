@@ -5,7 +5,6 @@
 DELETE FROM `instance_template` WHERE `map` BETWEEN 950 AND 999;
 DELETE FROM `mapdifficulty_dbc` WHERE `MapID` BETWEEN 950 AND 999;
 DELETE FROM `map_dbc` WHERE `ID` BETWEEN 950 AND 999;
-DELETE FROM `mapdifficulty_dbc` WHERE `ID` = 759;
 DELETE FROM `areatable_dbc` WHERE `ID` BETWEEN 7900 AND 7949;
 DELETE FROM `gameobject_template` WHERE `entry` BETWEEN 900100 AND 900199;
 DELETE FROM `gameobjectdisplayinfo_dbc` WHERE `ID` BETWEEN 9900 AND 9999;

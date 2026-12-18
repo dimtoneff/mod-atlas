@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Atlas
 {
@@ -136,6 +137,17 @@ inline float ClampScale(float value, float lo, float hi)
     if (std::isnan(value))
         return 1.0f;
     return std::clamp(value, lo, hi);
+}
+
+inline uint32 ClampToU32(double value, uint32 lo, uint32 hi = std::numeric_limits<uint32>::max())
+{
+    if (std::isnan(value))
+        return lo;
+    if (value <= double(lo))
+        return lo;
+    if (value >= double(hi))
+        return hi;
+    return static_cast<uint32>(value);
 }
 
 } // namespace Atlas

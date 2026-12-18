@@ -24,6 +24,19 @@
 namespace Atlas
 {
 
+namespace
+{
+std::vector<Player*> OnlineRunPlayers(RoguelikeRun const& run)
+{
+    std::vector<Player*> out;
+    for (auto const& pd : run.Players)
+        if (Player* p = ObjectAccessor::FindPlayer(pd.PlayerGuid))
+            if (p->IsInWorld())
+                out.push_back(p);
+    return out;
+}
+} // namespace
+
 // Singleton
 RoguelikeMgr::RoguelikeMgr()  = default;
 RoguelikeMgr::~RoguelikeMgr() = default;
@@ -152,16 +165,12 @@ bool RoguelikeMgr::StartRun(Player* leader, uint32 difficultyId, uint32 themeId,
     }
 
     // Every floor is a new instance, so a party at the hourly cap cannot descend.
-    std::vector<Player*> const party = AtlasMgr::GatherParty(leader);
+    std::vector<Player*> const party = OnlineRunPlayers(run);
     if (Player* capped = AtlasMgr::FindAtInstanceCap(party))
     {
         ChatHandler(leader->GetSession()).SendSysMessage(AtlasMgr::InstanceCapNotice(capped));
         return false;
     }
-
-    // Clear cooldowns for all party members so they can enter
-    for (auto const& pd : run.Players)
-        sAtlasMgr->ClearCooldown(pd.PlayerGuid);
 
     // Instabilities of depth 1 (none before Roguelike.AffixStartTier, unless
     // a GM forced some), before the floor opens so its session gets them.
@@ -176,6 +185,10 @@ bool RoguelikeMgr::StartRun(Player* leader, uint32 difficultyId, uint32 themeId,
             "or an item level that not everyone has.", CHAT_PREFIX_ENDLESS);
         return false;
     }
+
+    // Clear cooldowns only once a floor actually opened.
+    for (auto const& pd : run.Players)
+        sAtlasMgr->ClearCooldown(pd.PlayerGuid);
 
     // No buff on tier 1 — first +10% earned after clearing floor 1
     run.BuffStacks = 0;
@@ -791,8 +804,15 @@ uint32 RoguelikeMgr::SelectRandomDungeon(RoguelikeRun& run, std::vector<Player*>
 bool RoguelikeMgr::OpenFloor(RoguelikeRun& run, Player* leader, uint32 mapId)
 {
     uint32 const themeId = PickFloorTheme(run);
+    std::vector<Player*> members = OnlineRunPlayers(run);
+    if (std::find(members.begin(), members.end(), leader) == members.end())
+    {
+        LOG_ERROR("module", "RoguelikeMgr: leader {} is not online for run {} floor {}",
+            run.LeaderGuid.GetCounter(), run.RunId, mapId);
+        return false;
+    }
     Session* session = sAtlasMgr->CreateSession(
-        leader, run.BaseDifficultyId, themeId, mapId, run.ScaleToParty, run.Rng.Next());
+        leader, run.BaseDifficultyId, themeId, mapId, run.ScaleToParty, run.Rng.Next(), &members);
     if (!session)
     {
         LOG_ERROR("module", "RoguelikeMgr: Failed to create session for run {} tier {} (map {})",
@@ -871,7 +891,7 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
     }
 
     // Every floor is a new instance; the realm's hourly cap ends the descent.
-    std::vector<Player*> const party = AtlasMgr::GatherParty(leader);
+    std::vector<Player*> const party = OnlineRunPlayers(run);
     if (Player* capped = AtlasMgr::FindAtInstanceCap(party))
     {
         AnnounceToRun(run, AtlasMgr::InstanceCapNotice(capped));
@@ -880,10 +900,6 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
         return false;
     }
 
-    // Clear cooldowns (EndSession might have set them)
-    for (auto const& pd : run.Players)
-        sAtlasMgr->ClearCooldown(pd.PlayerGuid);
-
     uint32 const mapId = OpenRandomFloor(run, leader, party);
     if (!mapId)
     {
@@ -891,6 +907,10 @@ bool RoguelikeMgr::TransitionToNextDungeon(RoguelikeRun& run)
             run.RunId, run.CurrentTier);
         return false;
     }
+
+    // Clear cooldowns only once a floor actually opened.
+    for (auto const& pd : run.Players)
+        sAtlasMgr->ClearCooldown(pd.PlayerGuid);
 
     run.State = RoguelikeRunState::Active;
 

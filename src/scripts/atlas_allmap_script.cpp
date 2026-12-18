@@ -35,15 +35,16 @@ public:
             return;
 
         Session* session = sAtlasMgr->GetSessionByPlayer(player->GetGUID());
-        if (!session)
+        if (!session || !AtlasMgr::IsOnSessionMap(*session, map))
         {
-            LOG_DEBUG("module", "Atlas: OnPlayerEnterAll — {} entered map {} but has no session",
+            LOG_DEBUG("module", "Atlas: OnPlayerEnterAll — {} entered map {} but has no session there",
                 player->GetName(), map->GetId());
             return;
         }
 
+        uint32 const sessionId = session->SessionId;
         LOG_INFO("module", "Atlas: OnPlayerEnterAll — {} entered map {} (session {} state {} mapId {} mobs {} bosses {})",
-            player->GetName(), map->GetId(), session->SessionId,
+            player->GetName(), map->GetId(), sessionId,
             static_cast<int>(session->State), session->MapId,
             session->TotalMobs, session->TotalBosses);
 
@@ -54,7 +55,8 @@ public:
         if (session->State != SessionState::InProgress)
             return;
 
-        if (map->GetId() != session->MapId)
+        InstanceMap* instance = map->ToInstanceMap();
+        if (!instance)
             return;
 
         // Only populate once — guard against duplicate triggers.
@@ -62,22 +64,23 @@ public:
         if (session->TotalMobs > 0 || session->TotalBosses > 0)
             return;
 
-        InstanceMap* instance = map->ToInstanceMap();
-        if (!instance)
+        if (!sAtlasMgr->BindSessionInstance(sessionId, map->GetId(), instance->GetInstanceId()))
             return;
 
-        session->InstanceId = instance->GetInstanceId();
+        Session* live = sAtlasMgr->GetSession(sessionId);
+        if (!live || live->TotalMobs > 0 || live->TotalBosses > 0)
+            return;
 
         ChatHandler(player->GetSession()).PSendSysMessage(
             "{} The echo takes shape around you...", CHAT_PREFIX);
 
-        sAtlasMgr->PopulateDungeon(session, instance);
+        sAtlasMgr->PopulateDungeon(live, instance);
 
         LOG_INFO("module", "Atlas: Session {} — populated via OnPlayerEnterAll (player {}, map {}, mobs {}, bosses {})",
-            session->SessionId, player->GetName(), map->GetId(),
-            session->TotalMobs, session->TotalBosses);
+            live->SessionId, player->GetName(), map->GetId(),
+            live->TotalMobs, live->TotalBosses);
 
-        ChatHandler(player->GetSession()).SendSysMessage(AtlasMgr::PopulationNotice(*session));
+        ChatHandler(player->GetSession()).SendSysMessage(AtlasMgr::PopulationNotice(*live));
     }
 };
 

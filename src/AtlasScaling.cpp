@@ -143,7 +143,7 @@ AtlasMgr::RoleStats AtlasMgr::ComputeRoleStats(ScalingContext const& session, Cr
     float const dmgMult = r.Damage * SessionDamageFactor(session) * affixDamage;
 
     stats.Level     = level;
-    stats.MaxHealth = std::max<uint32>(1, static_cast<uint32>(now.Health * hpMult));
+    stats.MaxHealth = ClampToU32(double(now.Health) * double(hpMult), 1u);
 
     // Weapon damage and attack power are set so AzerothCore's own melee formula
     // lands on base x multiplier whatever the template's DamageModifier.
@@ -152,10 +152,10 @@ AtlasMgr::RoleStats AtlasMgr::ComputeRoleStats(ScalingContext const& session, Cr
     stats.WeaponMax   = melee.WeaponMax;
     stats.AttackPower = melee.AttackPower;
 
-    float armor = now.Armor * r.Armor;
+    float armorMult = 1.0f;
     if (session.RoguelikeRunId)
-        armor *= std::max(1.0f, sRoguelikeMgr->GetTierArmorMultiplier(session.RoguelikeRunId));
-    stats.Armor = static_cast<uint32>(armor);
+        armorMult = std::max(1.0f, sRoguelikeMgr->GetTierArmorMultiplier(session.RoguelikeRunId));
+    stats.Armor = ClampToU32(double(now.Armor) * double(r.Armor) * double(armorMult), 0u);
 
     // Spells and heals keep their weight against melee and health: scale them
     // by how much this creature's melee and health moved from its template

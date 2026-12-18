@@ -247,8 +247,7 @@ void AtlasMgr::TickSessionAffixes(Session& session, std::vector<GroundRequest>& 
         if (!p || !p->IsInWorld())
             continue;
 
-        bool const inRun = p->GetMapId() == session.MapId
-            && (!session.InstanceId || p->GetInstanceId() == session.InstanceId);
+        bool const inRun = IsPlayerOnSessionMap(session, p);
         if (!inRun)
         {
             sAtlasAffixes->RemovePlayerAuras(p);

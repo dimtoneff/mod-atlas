@@ -105,7 +105,7 @@ public:
         if (!session && creature->GetMap() && creature->GetMap()->IsDungeon())
             session = sAtlasMgr->GetSessionByInstance(creature->GetInstanceId());
 
-        if (session && session->IsActive() && creature->GetMapId() == session->MapId)
+        if (session && session->IsActive() && AtlasMgr::IsOnSessionMap(*session, creature->GetMap()))
             sAtlasMgr->HandleCreatureDeath(creature, session);
 
         // Death affixes (burst, desecrated ground, splitting): after the kill

@@ -8,6 +8,8 @@
 #include "Log.h"
 #include <sstream>
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
 
 namespace Atlas
 {
@@ -35,6 +37,16 @@ static std::string StripQuotes(std::string const& s)
     if (!out.empty() && out.front() == '"') out.erase(out.begin());
     if (!out.empty() && out.back()  == '"') out.pop_back();
     return out;
+}
+
+static float FiniteNonNegative(float value, float fallback)
+{
+    return std::isfinite(value) && value >= 0.0f ? value : fallback;
+}
+
+static float FinitePositive(float value, float fallback)
+{
+    return std::isfinite(value) && value > 0.0f ? value : fallback;
 }
 
 // Singleton
@@ -74,11 +86,16 @@ void AtlasConfig::LoadConfig(bool reload)
 
     // Scaling
     _levelBand       = sConfigMgr->GetOption<uint8> ("Atlas.Scaling.LevelBand",        3);
-    _perPlayerHealth = sConfigMgr->GetOption<float> ("Atlas.Scaling.PerPlayerHealth",   0.25f);
-    _perPlayerDamage = sConfigMgr->GetOption<float> ("Atlas.Scaling.PerPlayerDamage",   0.10f);
-    _soloMultiplier  = sConfigMgr->GetOption<float> ("Atlas.Scaling.SoloMultiplier",    0.50f);
-    _tierGrowth      = std::max(1.0f, sConfigMgr->GetOption<float>("Atlas.Scaling.TierGrowth", 1.075f));
-    _spellScaleMax   = std::max(1.0f, sConfigMgr->GetOption<float>("Atlas.Scaling.SpellScaleMax", 20.0f));
+    _perPlayerHealth = FiniteNonNegative(
+        sConfigMgr->GetOption<float>("Atlas.Scaling.PerPlayerHealth", 0.25f), 0.25f);
+    _perPlayerDamage = FiniteNonNegative(
+        sConfigMgr->GetOption<float>("Atlas.Scaling.PerPlayerDamage", 0.10f), 0.10f);
+    _soloMultiplier  = FiniteNonNegative(
+        sConfigMgr->GetOption<float>("Atlas.Scaling.SoloMultiplier", 0.50f), 0.50f);
+    _tierGrowth      = std::max(1.0f,
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.Scaling.TierGrowth", 1.075f), 1.075f));
+    _spellScaleMax   = std::max(1.0f,
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.Scaling.SpellScaleMax", 20.0f), 20.0f));
 
     // Atlas.Scaling.Role.<Name> = "health,damage,armor"
     for (uint8 r = 0; r < static_cast<uint8>(CreatureRole::Count); ++r)
@@ -92,9 +109,16 @@ void AtlasConfig::LoadConfig(bool reload)
             auto parts = SplitString(val, ',');
             try
             {
-                if (parts.size() > 0) mult.Health = std::max(0.01f, std::stof(parts[0]));
-                if (parts.size() > 1) mult.Damage = std::max(0.01f, std::stof(parts[1]));
-                if (parts.size() > 2) mult.Armor  = std::max(0.0f, std::stof(parts[2]));
+                auto readNonNegative = [&parts](std::size_t idx) -> float
+                {
+                    float const v = std::stof(parts[idx]);
+                    if (!std::isfinite(v) || v < 0.0f)
+                        throw std::invalid_argument("non-finite or negative role value");
+                    return v;
+                };
+                if (parts.size() > 0) mult.Health = std::max(0.01f, readNonNegative(0));
+                if (parts.size() > 1) mult.Damage = std::max(0.01f, readNonNegative(1));
+                if (parts.size() > 2) mult.Armor  = std::max(0.0f, readNonNegative(2));
             }
             catch (...)
             {
@@ -109,7 +133,7 @@ void AtlasConfig::LoadConfig(bool reload)
     _baseGold     = sConfigMgr->GetOption<uint32>("Atlas.Rewards.BaseGold",    40000);
     _goldPerMob   = sConfigMgr->GetOption<uint32>("Atlas.Rewards.GoldPerMob",  800);
     _goldPerBoss  = sConfigMgr->GetOption<uint32>("Atlas.Rewards.GoldPerBoss", 40000);
-    _xpMultiplier = sConfigMgr->GetOption<float> ("Atlas.Rewards.XPMultiplier", 1.0f);
+    _xpMultiplier = FiniteNonNegative(sConfigMgr->GetOption<float>("Atlas.Rewards.XPMultiplier", 1.0f), 1.0f);
     _itemChance   = sConfigMgr->GetOption<uint32>("Atlas.Rewards.ItemChance",  80);
     _rareChance   = sConfigMgr->GetOption<uint32>("Atlas.Rewards.RareChance",  40);
     _epicChance   = sConfigMgr->GetOption<uint32>("Atlas.Rewards.EpicChance",  15);
@@ -119,7 +143,8 @@ void AtlasConfig::LoadConfig(bool reload)
     _bossCount       = sConfigMgr->GetOption<uint32>("Atlas.Dungeon.BossCount",      1);
     _maxRunCreatures = sConfigMgr->GetOption<uint32>("Atlas.Dungeon.MaxCreatures",   450);
     _maxRares        = sConfigMgr->GetOption<uint32>("Atlas.Dungeon.MaxRares",       2);
-    _packRadius      = std::clamp(sConfigMgr->GetOption<float>("Atlas.Population.PackRadius", 8.0f), 1.0f, 30.0f);
+    _packRadius      = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.Population.PackRadius", 8.0f), 8.0f), 1.0f, 30.0f);
     _maxPackSize     = std::clamp<uint32>(sConfigMgr->GetOption<uint32>("Atlas.Population.MaxPackSize", 6), 1, 20);
     _keepSmartAI     = sConfigMgr->GetOption<bool>  ("Atlas.Population.KeepSmartAI", true);
     _scourgeThemeId  = sConfigMgr->GetOption<uint32>("Atlas.Corruption.ScourgeTheme", 51);
@@ -190,9 +215,11 @@ void AtlasConfig::LoadConfig(bool reload)
     // extra) and per 100,000 (a pack's, per force point it held).
     _sigilRules = SigilDropRules();
     _sigilRules.ExtraPermille = static_cast<uint32>(std::clamp(
-        sConfigMgr->GetOption<float>("Atlas.Map.ExtraDropChance", 20.0f), 0.0f, 100.0f) * 10.0f + 0.5f);
+        FiniteNonNegative(sConfigMgr->GetOption<float>("Atlas.Map.ExtraDropChance", 20.0f), 20.0f),
+        0.0f, 100.0f) * 10.0f + 0.5f);
     _sigilRules.ForcePer100k = static_cast<uint32>(std::clamp(
-        sConfigMgr->GetOption<float>("Atlas.Map.SigilChancePerForce", 0.13f), 0.0f, 100.0f) * 1000.0f + 0.5f);
+        FiniteNonNegative(sConfigMgr->GetOption<float>("Atlas.Map.SigilChancePerForce", 0.13f), 0.13f),
+        0.0f, 100.0f) * 1000.0f + 0.5f);
     {
         auto parts = SplitString(StripQuotes(sConfigMgr->GetOption<std::string>("Atlas.Map.DropTierShift",
             "45,45,9,1")), ',');
@@ -241,17 +268,25 @@ void AtlasConfig::LoadConfig(bool reload)
         }
     }
     _eliteChance     = sConfigMgr->GetOption<uint32>("Atlas.Dungeon.EliteChance",    20);
-    _aggroRadius     = sConfigMgr->GetOption<float> ("Atlas.Dungeon.AggroRadius",    15.0f);
+    _aggroRadius     = FiniteNonNegative(sConfigMgr->GetOption<float>("Atlas.Dungeon.AggroRadius", 15.0f), 15.0f);
     _rareSpawnChance = sConfigMgr->GetOption<uint32>("Atlas.Dungeon.RareSpawnChance", 5);
     _recentCreatureEntries = sConfigMgr->GetOption<uint32>("Atlas.Variety.RecentEntries", 12);
-    _visualScaleBeast = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Beast", 1.0f), 0.55f, 1.0f);
-    _visualScaleDragonkin = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Dragonkin", 0.85f), 0.55f, 1.0f);
-    _visualScaleDemon = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Demon", 0.95f), 0.55f, 1.0f);
-    _visualScaleElemental = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Elemental", 0.90f), 0.55f, 1.0f);
-    _visualScaleGiant = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Giant", 0.70f), 0.55f, 1.0f);
-    _visualScaleUndead = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Undead", 1.0f), 0.55f, 1.0f);
-    _visualScaleHumanoid = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Humanoid", 1.0f), 0.55f, 1.0f);
-    _visualScaleMechanical = std::clamp(sConfigMgr->GetOption<float>("Atlas.VisualScale.Mechanical", 0.90f), 0.55f, 1.0f);
+    _visualScaleBeast = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Beast", 1.0f), 1.0f), 0.55f, 1.0f);
+    _visualScaleDragonkin = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Dragonkin", 0.85f), 0.85f), 0.55f, 1.0f);
+    _visualScaleDemon = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Demon", 0.95f), 0.95f), 0.55f, 1.0f);
+    _visualScaleElemental = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Elemental", 0.90f), 0.90f), 0.55f, 1.0f);
+    _visualScaleGiant = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Giant", 0.70f), 0.70f), 0.55f, 1.0f);
+    _visualScaleUndead = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Undead", 1.0f), 1.0f), 0.55f, 1.0f);
+    _visualScaleHumanoid = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Humanoid", 1.0f), 1.0f), 0.55f, 1.0f);
+    _visualScaleMechanical = std::clamp(
+        FinitePositive(sConfigMgr->GetOption<float>("Atlas.VisualScale.Mechanical", 0.90f), 0.90f), 0.55f, 1.0f);
 
     // Timers
     _cooldownMinutes   = sConfigMgr->GetOption<uint32>("Atlas.Cooldown.Minutes",     5);
@@ -270,11 +305,15 @@ void AtlasConfig::LoadConfig(bool reload)
     // Roguelike
     _roguelikeEnabled         = sConfigMgr->GetOption<bool>  ("Atlas.Roguelike.Enable",            true);
     _roguelikeTransitionDelay = sConfigMgr->GetOption<uint32>("Atlas.Roguelike.TransitionDelay",   30);
-    _roguelikeHpScaling       = sConfigMgr->GetOption<float> ("Atlas.Roguelike.HpScalingPerTier",  0.10f);
-    _roguelikeDmgScaling      = sConfigMgr->GetOption<float> ("Atlas.Roguelike.DmgScalingPerTier", 0.08f);
-    _roguelikeArmorScaling    = sConfigMgr->GetOption<float> ("Atlas.Roguelike.ArmorScalingPerTier", 0.05f);
+    _roguelikeHpScaling       = FiniteNonNegative(
+        sConfigMgr->GetOption<float>("Atlas.Roguelike.HpScalingPerTier", 0.10f), 0.10f);
+    _roguelikeDmgScaling      = FiniteNonNegative(
+        sConfigMgr->GetOption<float>("Atlas.Roguelike.DmgScalingPerTier", 0.08f), 0.08f);
+    _roguelikeArmorScaling    = FiniteNonNegative(
+        sConfigMgr->GetOption<float>("Atlas.Roguelike.ArmorScalingPerTier", 0.05f), 0.05f);
     _roguelikeExpThreshold    = sConfigMgr->GetOption<uint32>("Atlas.Roguelike.ExponentialThreshold", 5);
-    _roguelikeExpFactor       = sConfigMgr->GetOption<float> ("Atlas.Roguelike.ExponentialFactor",   1.15f);
+    _roguelikeExpFactor       = FinitePositive(
+        sConfigMgr->GetOption<float>("Atlas.Roguelike.ExponentialFactor", 1.15f), 1.15f);
     _roguelikeAffixStartTier  = sConfigMgr->GetOption<uint32>("Atlas.Roguelike.AffixStartTier",     3);
     _roguelikeSecondAffixTier = sConfigMgr->GetOption<uint32>("Atlas.Roguelike.SecondAffixTier",     7);
     _roguelikeThirdAffixTier  = sConfigMgr->GetOption<uint32>("Atlas.Roguelike.ThirdAffixTier",     10);
@@ -316,12 +355,23 @@ void AtlasConfig::LoadDifficulties()
         t.Id = i;
         t.Name = parts[0];
         try {
-            t.MinLevel         = static_cast<uint8>(std::stoi(parts[1]));
-            t.MaxLevel         = static_cast<uint8>(std::stoi(parts[2]));
-            t.HealthMultiplier = std::stof(parts[3]);
-            t.DamageMultiplier = std::stof(parts[4]);
-            t.RewardMultiplier = std::stof(parts[5]);
-            t.MobCountMultiplier = std::stof(parts[6]);
+            int const minLevel = std::stoi(parts[1]);
+            int const maxLevel = std::stoi(parts[2]);
+            float const health = std::stof(parts[3]);
+            float const damage = std::stof(parts[4]);
+            float const reward = std::stof(parts[5]);
+            float const mobCount = std::stof(parts[6]);
+            if (minLevel < 1 || minLevel > 83 || maxLevel < 1 || maxLevel > 83 || minLevel > maxLevel)
+                throw std::invalid_argument("difficulty level range out of bounds");
+            if (!std::isfinite(health) || health <= 0.0f || !std::isfinite(damage) || damage <= 0.0f ||
+                !std::isfinite(reward) || reward <= 0.0f || !std::isfinite(mobCount) || mobCount <= 0.0f)
+                throw std::invalid_argument("difficulty multiplier must be finite and positive");
+            t.MinLevel         = static_cast<uint8>(minLevel);
+            t.MaxLevel         = static_cast<uint8>(maxLevel);
+            t.HealthMultiplier = health;
+            t.DamageMultiplier = damage;
+            t.RewardMultiplier = reward;
+            t.MobCountMultiplier = mobCount;
         } catch (...) {
             LOG_ERROR("module", "Atlas: Bad difficulty entry #{}", i);
             continue;

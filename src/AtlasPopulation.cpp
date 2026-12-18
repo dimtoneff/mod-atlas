@@ -416,19 +416,24 @@ void AtlasMgr::ClearDungeonCreatures(InstanceMap* map, bool stockSweep)
 
     // Phase 1: despawn our tracked creatures
     uint32 instanceId = map->GetInstanceId();
-    auto guidIt = _instanceCreatureGuids.find(instanceId);
-    if (guidIt != _instanceCreatureGuids.end())
+    std::vector<ObjectGuid> trackedGuids;
     {
-        for (ObjectGuid const& guid : guidIt->second)
+        std::lock_guard<std::mutex> lock(_instanceCreatureGuidsMutex);
+        auto guidIt = _instanceCreatureGuids.find(instanceId);
+        if (guidIt != _instanceCreatureGuids.end())
         {
-            Creature* c = map->GetCreature(guid);
-            if (c && c->IsInWorld())
-            {
-                c->DespawnOrUnsummon();
-                ++totalRemoved;
-            }
+            trackedGuids.swap(guidIt->second);
+            _instanceCreatureGuids.erase(guidIt);
         }
-        guidIt->second.clear();
+    }
+    for (ObjectGuid const& guid : trackedGuids)
+    {
+        Creature* c = map->GetCreature(guid);
+        if (c && c->IsInWorld())
+        {
+            c->DespawnOrUnsummon();
+            ++totalRemoved;
+        }
     }
 
     if (!stockSweep)
@@ -597,8 +602,15 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
     uint8 targetLevel = session->EffectiveLevel;
 
     uint32 instanceId = map->GetInstanceId();
-    auto& guidList = _instanceCreatureGuids[instanceId];
-    guidList.clear();
+    {
+        std::lock_guard<std::mutex> lock(_instanceCreatureGuidsMutex);
+        _instanceCreatureGuids[instanceId].clear();
+    }
+    auto trackGuid = [this, instanceId](ObjectGuid guid)
+    {
+        std::lock_guard<std::mutex> lock(_instanceCreatureGuidsMutex);
+        _instanceCreatureGuids[instanceId].push_back(guid);
+    };
 
     // Corruption (DESIGN §8): native, Scourge-touched and Scourge packs by
     // the run's tier; a Scourge timeline is Scourge throughout.
@@ -691,7 +703,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
         c->UpdateObjectVisibility(true);
 
         // Track this GUID for future cleanup
-        guidList.push_back(c->GetGUID());
+        trackGuid(c->GetGUID());
     };
 
     auto prepareHostile = [](Creature* c)
@@ -962,7 +974,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
             vendor->UpdateObjectVisibility(true);
 
             // Track for cleanup — ClearDungeonCreatures() will despawn it
-            guidList.push_back(vendor->GetGUID());
+            trackGuid(vendor->GetGUID());
 
             LOG_INFO("module", "Atlas: Spawned roguelike vendor at ({:.1f}, {:.1f}, {:.1f}) for session {}",
                 vendorX, vendorY, vendorZ, session->SessionId);
@@ -1226,7 +1238,10 @@ Creature* AtlasMgr::SummonRunBoss(Session& session, Map* map, Session::PendingBo
             b->AddAura(aura, b);
     b->UpdateObjectVisibility(true);
 
-    _instanceCreatureGuids[map->GetInstanceId()].push_back(b->GetGUID());
+    {
+        std::lock_guard<std::mutex> lock(_instanceCreatureGuidsMutex);
+        _instanceCreatureGuids[map->GetInstanceId()].push_back(b->GetGUID());
+    }
     SpawnedCreature sc;
     sc.Guid = b->GetGUID();
     sc.Entry = boss.Entry;

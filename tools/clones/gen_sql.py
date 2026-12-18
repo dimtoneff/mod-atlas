@@ -162,7 +162,12 @@ def render_fogs(spells, fogs, digest):
     w('-- ScreenEffect rows exist only in the client patch. Reserved spell IDs 90400-90449. Uninstall:')
     w('-- data/sql/uninstall/atlas_fogs_uninstall.sql.')
     w('')
-    w('DELETE FROM `spell_dbc` WHERE `ID` BETWEEN %d AND %d;' % fogdata.SPELL_ID_RANGE)
+    names = []
+    for fog, _, _ in fogs:
+        if fog['name'] not in names:
+            names.append(fog['name'])
+    guard = ' AND `Name_Lang_enUS` IN (%s)' % ', '.join(literal(n, 's') for n in names)
+    w('DELETE FROM `spell_dbc` WHERE `ID` BETWEEN %d AND %d%s;' % (fogdata.SPELL_ID_RANGE, guard))
     w('INSERT INTO `spell_dbc`\n%s VALUES' % wrap(['`%s`' % n for n, _ in fields]))
     rows = [wrap([literal(v, k) for v, (_, k) in zip(fogdata.decode_spell(spells, row, fields), fields)])
             for _, _, row in fogs]
@@ -193,7 +198,7 @@ def render_fogs(spells, fogs, digest):
           '-- data/sql/db-world/base/atlas_fogs.sql is in the module, the next update installs the rows again: move',
           '-- it back to data/sql/staged/ first to keep them out.',
           '',
-          'DELETE FROM `spell_dbc` WHERE `ID` BETWEEN %d AND %d;' % fogdata.SPELL_ID_RANGE,
+          'DELETE FROM `spell_dbc` WHERE `ID` BETWEEN %d AND %d%s;' % (fogdata.SPELL_ID_RANGE, guard),
           'DROP TABLE IF EXISTS `atlas_fog`;',
           "DELETE FROM `updates` WHERE `name` = 'atlas_fogs.sql';"]
     return base, '\n'.join(un) + '\n'
