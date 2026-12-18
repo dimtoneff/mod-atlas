@@ -17,7 +17,7 @@ Run with `python3 -I` from anywhere; nothing here writes to the client folder or
 | `verify.py` | Compares the built patch with the SQL, field by field (clones, fog spells, their screen effects). |
 | `lightdata.py` | A map's own light (sky and fog) for the patch, written for the scrapped generated maps; to be pointed at clone maps. A thick fog needs a fog end under 27.8 yd, and inside a WMO only shows if the WMO has a single fog entry (Wowdecomp2 DayNight::CalcColors, CMapEntity::QueryCameraFog). |
 | `wmofloor.py` | A top view of a WMO's floors (`--png`) and floor heights walking out of one of its portals (`--portal N`). Read-only. |
-| `link_data.sh` | Data symlinks in the worldserver's client-data volume: dry run by default, `--apply`, `--remove`. |
+| `link_data.sh` | Data symlinks in the worldserver's client-data folder or Docker volume: dry run by default, `--apply`, `--remove`. Set `ATLAS_DATA_DIR` for a plain (non-Docker) server install. |
 | `dbc.py`, `mpq.py`, `clonedata.py`, `fogdata.py` | WDBC reader/writer (and a raw mode for Spell.dbc), MPQ reader/writer and client archive order, the shared clone and fog rows. |
 
 ## Adding or changing a clone
