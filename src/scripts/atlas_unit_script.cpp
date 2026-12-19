@@ -61,6 +61,29 @@ public:
             heal = static_cast<uint32>(std::min<double>(double(heal) * scale, UINT32_MAX));
     }
 
+    // Evade restores creature_template_addon auras (CreatureAI::_EnterEvadeMode
+    // calls LoadCreaturesAddon(true)), and a kept SmartAI can set flags itself.
+    // A run creature that resets must come back attackable.
+    void OnUnitEnterEvadeMode(Unit* unit, uint8 /*why*/) override
+    {
+        if (!unit || !sAtlasConfig->IsEnabled() || !AtlasMgr::HasOwnedCreatures())
+            return;
+        Creature* creature = unit->ToCreature();
+        if (!creature)
+            return;
+        uint8 level = 0;
+        uint32 maxHealth = 0;
+        if (!sAtlasMgr->GetOwnedCreature(creature->GetGUID(), level, maxHealth))
+            return;
+        creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC
+            | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_PACIFIED | UNIT_FLAG_STUNNED | UNIT_FLAG_FLEEING
+            | UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NOT_ATTACKABLE_1 | UNIT_FLAG_NON_ATTACKABLE_2
+            | UNIT_FLAG_IMMUNE);
+        creature->SetUInt32Value(UNIT_FIELD_FLAGS_2, 0);
+        creature->SetImmuneToPC(false);
+        creature->SetImmuneToNPC(false);
+    }
+
     // Combat-start affixes (Ice-shielded), for every run creature, whatever
     // its AI.
     void OnUnitEnterCombat(Unit* unit, Unit* /*victim*/) override

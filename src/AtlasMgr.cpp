@@ -1307,12 +1307,7 @@ void AtlasMgr::Update(uint32 diff)
                                     "spawned {:.1f} yds from boss death location — promoting to boss",
                                     nc->GetName(), nc->GetEntry(), dist);
 
-                                nc->SetFaction(14);
-                                nc->SetReactState(REACT_AGGRESSIVE);
-                                nc->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC
-                                                                | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_PACIFIED);
-                                nc->SetImmuneToPC(false);
-                                nc->SetImmuneToNPC(false);
+                                PrepareHostile(nc);
 
                                 SpawnedCreature nsc;
                                 nsc.Guid = nc->GetGUID();

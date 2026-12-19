@@ -706,20 +706,6 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
         trackGuid(c->GetGUID());
     };
 
-    auto prepareHostile = [](Creature* c)
-    {
-        c->SetFaction(14);               // hostile to all
-        c->SetReactState(REACT_AGGRESSIVE);
-        c->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC
-                                        | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_PACIFIED
-                                        | UNIT_FLAG_STUNNED | UNIT_FLAG_FLEEING
-                                        | UNIT_FLAG_NOT_SELECTABLE);
-        c->SetUInt32Value(UNIT_FIELD_FLAGS_2, 0);
-        c->SetImmuneToPC(false);
-        c->SetImmuneToNPC(false);
-        c->setActive(true);             // Keep creature in grid update cycle for aggro detection
-    };
-
     auto rankRole = [](uint32 entry)
     {
         CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
@@ -788,7 +774,7 @@ void AtlasMgr::PopulateDungeon(Session* session, InstanceMap* map)
         if (!c)
             return;
 
-        prepareHostile(c);
+        PrepareHostile(c);
         float baseScale = c->GetObjectScale();
         float typeScale = sAtlasConfig->GetVisualScaleForCreatureType(c->GetCreatureTemplate()->type);
         c->SetObjectScale(std::clamp(baseScale * typeScale * (asRare ? 1.15f : 1.0f), 0.55f, 1.15f));
@@ -1078,13 +1064,27 @@ void AtlasMgr::LoadThemes()
         } while (r->NextRow());
     }
 
-    // SmartAI written for quests and events, unfit in a run: invincible at
-    // some health (42), hiding (47), setting unit flags such as unattackable
-    // (18), never evading (117). Run copies of these get AtlasCreatureAI; the
-    // stock creatures and their scripts are untouched.
+    // SmartAI written for quests and events, unfit in a run. Match the exact
+    // action parameters: a flag set is only a problem for a blocking flag, and
+    // visibility/evade only when they hide or disable the reset.
+    //   param mask = NON_ATTACKABLE | NOT_ATTACKABLE_1 | IMMUNE_TO_PC/NPC |
+    //                NON_ATTACKABLE_2 | NOT_SELECTABLE | IMMUNE (damage)
+    // Timed action lists (source_type 9) are keyed by creature entry * 100,
+    // so map them back before the join. Run copies of these get
+    // AtlasCreatureAI; the stock creatures and their scripts are untouched.
+    std::string const smartHazard =
+        "((ss.action_type = 18 AND (ss.action_param1 & 0x82010382) <> 0) "
+        "OR ss.action_type = 42 "
+        "OR (ss.action_type = 47 AND ss.action_param1 = 0) "
+        "OR (ss.action_type = 117 AND ss.action_param1 = 1))";
     std::unordered_set<uint32> questScripts;
-    if (QueryResult r = WorldDatabase.Query("SELECT DISTINCT entryorguid FROM smart_scripts "
-        "WHERE source_type = 0 AND entryorguid > 0 AND action_type IN (18, 42, 47, 117)"))
+    if (QueryResult r = WorldDatabase.Query(
+        "SELECT ss.entryorguid FROM smart_scripts ss "
+        "WHERE ss.source_type = 0 AND ss.entryorguid > 0 AND " + smartHazard +
+        " UNION "
+        "SELECT ct.entry FROM smart_scripts ss "
+        "JOIN creature_template ct ON ct.entry = ss.entryorguid DIV 100 "
+        "WHERE ss.source_type = 9 AND ss.entryorguid > 0 AND " + smartHazard))
     {
         do
             questScripts.insert(r->Fetch()[0].Get<uint32>());
@@ -1175,6 +1175,33 @@ uint32 AtlasMgr::PickPoolEntry(uint32 themeId, PackRole role, RunRng& rng) const
     return list.empty() ? 0 : rng.Pick(list);
 }
 
+void AtlasMgr::PrepareHostile(Creature* creature)
+{
+    if (!creature)
+        return;
+
+    creature->SetFaction(14);            // hostile to all
+    creature->SetReactState(REACT_AGGRESSIVE);
+
+    // A run creature must be targetable and killable. Templates carry these
+    // bits for scripted phases, quests and triggers; none of that applies once
+    // the module owns the spawn.
+    creature->RemoveFlag(UNIT_FIELD_FLAGS,
+        UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_ATTACKABLE_1 | UNIT_FLAG_IMMUNE_TO_PC
+        | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NON_ATTACKABLE_2 | UNIT_FLAG_PACIFIED
+        | UNIT_FLAG_STUNNED | UNIT_FLAG_FLEEING | UNIT_FLAG_NOT_SELECTABLE
+        | UNIT_FLAG_IMMUNE);
+    creature->SetUInt32Value(UNIT_FIELD_FLAGS_2, 0);
+    creature->SetImmuneToPC(false);
+    creature->SetImmuneToNPC(false);
+
+    // Damage immunity is a mechanic of the original scripted encounter, not of
+    // an echo. The affix caster at AtlasAffixEffects.cpp sets its own afterwards.
+    creature->ApplySpellImmune(0, IMMUNITY_DAMAGE, SPELL_SCHOOL_MASK_ALL, false);
+
+    creature->setActive(true);          // Keep it in the grid update cycle for aggro detection
+}
+
 bool AtlasMgr::KeepsStockAI(Creature const* creature)
 {
     if (!creature || !sAtlasConfig->KeepsSmartAI())
@@ -1199,19 +1226,13 @@ Creature* AtlasMgr::SummonRunBoss(Session& session, Map* map, Session::PendingBo
     if (!b)
         return nullptr;
 
-    b->SetFaction(14);
-    b->SetReactState(REACT_AGGRESSIVE);
-    b->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC
-        | UNIT_FLAG_PACIFIED | UNIT_FLAG_STUNNED | UNIT_FLAG_FLEEING | UNIT_FLAG_NOT_SELECTABLE);
-    b->SetUInt32Value(UNIT_FIELD_FLAGS_2, 0);
-    b->SetImmuneToPC(false);
-    b->SetImmuneToNPC(false);
-    b->setActive(true);
     b->SetCorpseDelay(600);          // 10 min corpse for bosses
 
-    // As every run creature: the template's spawn auras off, level, size, role
-    // stats with the run's affixes (and the plague's, when touched).
+    // As every run creature: the template's spawn auras off, then the hostile
+    // setup, level, size, role stats with the run's affixes (and the plague's,
+    // when touched).
     b->RemoveAllAuras();
+    PrepareHostile(b);
     b->SetLevel(session.EffectiveLevel);
     b->SetObjectScale(1.3f);
     std::vector<ActiveAffix> ownAffixes;
@@ -1377,18 +1398,9 @@ Creature* AtlasMgr::SpawnRunAdd(Map* map, uint32 entry, Position const& pos, Sca
         return nullptr;
 
     add->RemoveAllAuras();
-    add->SetFaction(14);
-    add->SetReactState(REACT_AGGRESSIVE);
+    PrepareHostile(add);
     float const typeScale = sAtlasConfig->GetVisualScaleForCreatureType(add->GetCreatureTemplate()->type);
     add->SetObjectScale(std::clamp(add->GetObjectScale() * typeScale * visualScale, 0.4f, 1.0f));
-    add->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC
-                                    | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_PACIFIED
-                                    | UNIT_FLAG_STUNNED | UNIT_FLAG_FLEEING
-                                    | UNIT_FLAG_NOT_SELECTABLE);
-    add->SetUInt32Value(UNIT_FIELD_FLAGS_2, 0);
-    add->SetImmuneToPC(false);
-    add->SetImmuneToNPC(false);
-    add->setActive(true);
 
     ScaleCreature(add, ctx, role);
 

@@ -232,6 +232,10 @@ public:
     // rare's modifiers, the plague's touch).
     void      ScaleCreature(Creature* creature, ScalingContext const& ctx, CreatureRole role,
                             std::vector<ActiveAffix> const& ownAffixes);
+    // A summoned run creature's combat setup: hostile faction and ReactState,
+    // every template flag that blocks targeting or damage cleared, and template
+    // damage immunity dropped. Every spawn path uses this so they cannot drift.
+    static void PrepareHostile(Creature* creature);
     // One melee hit of a warrior-class trash creature of the run (affix damage
     // that follows the run's strength is a share of it).
     float     ReferenceTrashHit(ScalingContext const& ctx) const;
